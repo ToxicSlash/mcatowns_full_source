@@ -28,6 +28,47 @@ import java.util.Set;
 /** Real server-world fixtures. The test mod is not included in the production jar. */
 public final class TownWorldGameTests implements FabricGameTest {
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void compactFootprintPacketRoundTrip(TestContext context) {
+        var origin = new BlockPos(-29000000, -50, 29000000);
+        var cells = new java.util.ArrayList<BlockPos>();
+        for (int x = 0; x < 64; x++) for (int z = 0; z < 32; z++)
+            cells.add(origin.add(x, (x + z) % 3, z));
+        var compact = new net.minecraft.network.PacketByteBuf(io.netty.buffer.Unpooled.buffer());
+        var legacy = new net.minecraft.network.PacketByteBuf(io.netty.buffer.Unpooled.buffer());
+        try {
+            com.example.mcatowns.network.FootprintPacketCodec.write(compact, cells);
+            legacy.writeCollection(cells, net.minecraft.network.PacketByteBuf::writeBlockPos);
+            int compactBytes = compact.readableBytes(), legacyBytes = legacy.readableBytes();
+            context.assertTrue(compactBytes < legacyBytes / 2, "Dense footprint packet not compact");
+            var restored = com.example.mcatowns.network.FootprintPacketCodec.read(compact);
+            context.assertTrue(restored.equals(cells) && !compact.isReadable(), "Compact footprint changed coordinates");
+            var geometry = BuildingFootprint.geometry(restored);
+            context.assertTrue(geometry.edges().equals(BuildingFootprint.boundary(cells))
+                    && geometry.contains(origin.getX(), origin.getZ())
+                    && !geometry.contains(origin.getX() - 1, origin.getZ()), "Cached boundary or hit detection differs");
+            for (var sample : List.of(List.<BlockPos>of(), List.of(origin),
+                    List.of(origin, origin.add(-300, 20, 250)),
+                    List.of(origin, new BlockPos(29000000, 300, -29000000)))) {
+                compact.clear();
+                com.example.mcatowns.network.FootprintPacketCodec.write(compact, sample);
+                context.assertTrue(com.example.mcatowns.network.FootprintPacketCodec.read(compact).equals(sample)
+                        && !compact.isReadable(), "Wide/empty footprint failed round trip");
+            }
+            compact.clear();
+            compact.writeVarInt(2049);
+            boolean rejected = false;
+            try { com.example.mcatowns.network.FootprintPacketCodec.read(compact); }
+            catch (IllegalArgumentException expected) { rejected = true; }
+            context.assertTrue(rejected, "Oversized footprint must be rejected");
+            System.out.println("TOWN_FOOTPRINT_PACKET_SCALE cells=2048 legacy_bytes=" + legacyBytes + " compact_bytes=" + compactBytes);
+        } finally {
+            compact.release();
+            legacy.release();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
     public void townSchedulingCoversEveryTownExactlyOnce(TestContext context) {
         for (int count : new int[]{0, 1, 2, 19, 20, 21, 67, 1024, 10000}) {
             int next = 0;

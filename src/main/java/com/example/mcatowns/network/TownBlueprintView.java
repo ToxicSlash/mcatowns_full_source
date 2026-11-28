@@ -57,7 +57,11 @@ public record TownBlueprintView(
         String lastWanderingCaravanType,
         long nextWanderingCaravanDay
 ) {
-    public void write(PacketByteBuf buf) {
+    public void write(PacketByteBuf buf) { write(buf, false); }
+
+    public void writeCompact(PacketByteBuf buf) { write(buf, true); }
+
+    private void write(PacketByteBuf buf, boolean compact) {
         buf.writeBoolean(founding);
         buf.writeString(name, 64);
         buf.writeString(playerRank, 32);
@@ -80,7 +84,7 @@ public record TownBlueprintView(
         buf.writeBlockPos(playerPos);
         buf.writeBoolean(hasCrown);
         buf.writeVarInt(blueprintScraps);
-        buf.writeCollection(detectedBuildings, (packet, building) -> building.write(packet));
+        buf.writeCollection(detectedBuildings, (packet, building) -> building.write(packet, compact));
         buf.writeString(inspectionType, 64);
         buf.writeBoolean(inspectionPassed);
         buf.writeCollection(inspectionCost, (packet, line) -> line.write(packet));
@@ -88,7 +92,7 @@ public record TownBlueprintView(
         buf.writeCollection(buildingOptions, (packet, option) -> option.write(packet));
         buf.writeCollection(rankChecklist, (packet, line) -> packet.writeString(line, 128));
         buf.writeCollection(residents, (packet, resident) -> resident.write(packet));
-        buf.writeCollection(registeredBuildings, (packet, building) -> building.write(packet));
+        buf.writeCollection(registeredBuildings, (packet, building) -> building.write(packet, compact));
         buf.writeString(requestName, 64);
         buf.writeString(requestType, 32);
         buf.writeLong(requestDueDay);
@@ -105,7 +109,11 @@ public record TownBlueprintView(
         buf.writeLong(nextWanderingCaravanDay);
     }
 
-    public static TownBlueprintView read(PacketByteBuf buf) {
+    public static TownBlueprintView read(PacketByteBuf buf) { return read(buf, false); }
+
+    public static TownBlueprintView readCompact(PacketByteBuf buf) { return read(buf, true); }
+
+    private static TownBlueprintView read(PacketByteBuf buf, boolean compact) {
         return new TownBlueprintView(
                 buf.readBoolean(),
                 buf.readString(64),
@@ -129,7 +137,7 @@ public record TownBlueprintView(
                 buf.readBlockPos(),
                 buf.readBoolean(),
                 buf.readVarInt(),
-                buf.readCollection(ArrayList::new, BuildingEntry::read),
+                buf.readCollection(ArrayList::new, packet -> BuildingEntry.read(packet, compact)),
                 buf.readString(64),
                 buf.readBoolean(),
                 buf.readCollection(ArrayList::new, RequirementLine::read),
@@ -137,7 +145,7 @@ public record TownBlueprintView(
                 buf.readCollection(ArrayList::new, BuildingOption::read),
                 buf.readCollection(ArrayList::new, packet -> packet.readString(128)),
                 buf.readCollection(ArrayList::new, ResidentEntry::read),
-                buf.readCollection(ArrayList::new, BuildingEntry::read),
+                buf.readCollection(ArrayList::new, packet -> BuildingEntry.read(packet, compact)),
                 buf.readString(64),
                 buf.readString(32),
                 buf.readLong(),
@@ -264,7 +272,11 @@ public record TownBlueprintView(
                                 int staffingPercent, int tierBonus, int furnitureBonus, int synergyBonus,
                                 int furnitureCount, int synergyCount,
                                 boolean enclosed, List<BlockPos> footprint) {
-        void write(PacketByteBuf buf) {
+        public BuildingEntry {
+            footprint = List.copyOf(footprint);
+        }
+
+        void write(PacketByteBuf buf, boolean compact) {
             buf.writeUuid(id);
             buf.writeString(type, 64);
             buf.writeString(name, 64);
@@ -285,15 +297,16 @@ public record TownBlueprintView(
             buf.writeVarInt(furnitureCount);
             buf.writeVarInt(synergyCount);
             buf.writeBoolean(enclosed);
-            buf.writeCollection(footprint, PacketByteBuf::writeBlockPos);
+            if (compact) FootprintPacketCodec.write(buf, footprint);
+            else buf.writeCollection(footprint, PacketByteBuf::writeBlockPos);
         }
 
-        static BuildingEntry read(PacketByteBuf buf) {
+        static BuildingEntry read(PacketByteBuf buf, boolean compact) {
             return new BuildingEntry(buf.readUuid(), buf.readString(64), buf.readString(64), buf.readBlockPos(),
                     buf.readString(64), buf.readBlockPos(), buf.readBlockPos(), buf.readVarInt(),
                     buf.readString(32), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
                     buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
-                    buf.readBoolean(), buf.readCollection(ArrayList::new, PacketByteBuf::readBlockPos));
+                    buf.readBoolean(), compact ? FootprintPacketCodec.read(buf) : buf.readCollection(ArrayList::new, PacketByteBuf::readBlockPos));
         }
     }
 }

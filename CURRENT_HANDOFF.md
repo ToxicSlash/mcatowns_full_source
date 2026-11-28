@@ -1,16 +1,15 @@
 # MCA Towns — current handoff
 
-Branch dev only; keep main unchanged. Fabric 1.20.1 / Java 17 compile, Java 21 reduced production fixture. Founding requires one Numismatics Crown currency and ten scraps; retain.
+Branch dev only; keep main unchanged. Fabric 1.20.1 / Java 17 compile, Java 21 reduced production fixture. Founding retains one Numismatics Crown and ten scraps.
 
 ## Verified checkpoint
-- de23adc: Linux 46131195587 and DevHub 46131195585 passed all 14 production world tests, connected owner/visitor gameplay, restart/no chunk force-load. Sparse 1024-town trade test: reference 61.0236 ms, indexed build+query 9.2939 ms (~6.6x); results identical. Not whole-server TPS.
-- 6e719cc: 67 change-only setters, farm cache world isolation and scan optimisations passed. Prior verified 13 crop/6 soil types, weeds excluded; rectangular/L/U, furnished, connected/disconnected rooms, doors and overhangs, persisted footprints, anchor recovery, actual Crown founding, duplicate rejection and ownership. MCA bell candidate bound mca_0; native house lookup not-detected and mature native village unproved. External Create GameTests remain unresolved (split runtime verified).
-- Read shared DEVHUB_RUNNER_STANDARD.md; original pack untouched.
+- 6d9a1ea: Linux 46139820478 and DevHub 46139820487 both passed. 15 production world tests; 1024-town schedule peak 52, exact once-only coverage. Actual single-town profile first cycle 10.5135 ms, subsequent 0.3833–1.3551 ms total per cycle. Owner/visitor gameplay, duplicate residence and remote restart passed. Not full pack or multi-town MSPT measurement.
+- de23adc: 1024-town trade index 61.0236 ms reference vs 9.2939 ms indexed build+query (~6.6x), same results. Change-only setters and world-specific caches verified. 13 crop/6 soil types, weeds excluded, rect/L/U and furnished connected rooms, overhangs, footprint persistence, anchor recovery, native MCA bell candidate bound mca_0. Native house lookup not-detected/mature village unproved. External Create GameTests remain unresolved; split fixture verified.
+- Shared DEVHUB_RUNNER_STANDARD.md read; original pack untouched.
 
 ## Active batch
-- Spread each existing 200-tick town cycle over the first 20 ticks, contiguous balanced slices preserving original ordering. Reuse one context/data/index snapshot per cycle, drop incomplete cycle on world unload/time jump, skip deleted player towns. Daily/stat/tax guards retained, business eligibility uses original cycle start, guard/weed cycle numbers unchanged. Actual processing may occur up to 19 ticks later; newly added towns enter next cycle. Real-world cadence and performance pending verification.
-- Add 15th production world test checking exact once-only coverage and balanced slices from zero to 10,000 towns. At 1024 towns expected peak 52 rather than 1024; this is work distribution, not MSPT. Connected fixture now requires actual live tick profile marker with total and peak duration, includes cycle preparation. World-specific villager visit cooldown and cleanup, fix first-cleanup Long.MIN_VALUE subtraction overflow, clear on unload; remove redundant disconnect callback already present in ModNetworking.
-- Outstanding: native MCA house recognition, multi-level/stepped outlines, profiling representative full pack, blueprint packet/geometry optimisation and full-pack integration. Core Stages 1/2 verified but native/vertical gaps open.
+- New negotiated compact blueprint channel; legacy packet format preserved as fallback in both directions. Bounded exact 3D footprint codec uses signed relative bytes, shorts or absolute position fallback. Preserve coordinate order, geometry and hit selection. Actual client must negotiate compact channel; logs packet size under test profiling. Client caches projected cells and boundary edges by immutable entry identity, clears per new view, bounded 256 entries; no per-frame reconstruction. New 2048-cell production regression verifies size reduction, exact parity, empty/wide/extreme coords, cached boundary/hit and invalid count rejection. 16 required world tests. Pending verification, no FPS or whole-packet improvement claimed yet.
+- Outstanding: native MCA house recognition, multi-level/stepped outlines, representative full-pack profiling and integration, actual Unloaded Activity integration verification. Core Stage 1/2 verified except native/vertical gaps.
 
 ## Stages
 1. Essential regression infrastructure, real MCA/player founding, authority and gameplay.

@@ -9,6 +9,22 @@ import net.minecraft.util.math.BlockPos;
 public final class TownMapFootprint {
     private TownMapFootprint() { }
 
+    // Identity keys avoid hashing every tile on every render frame. Entries
+    // are immutable and the cache is limited to the current client views.
+    private static final java.util.Map<TownBlueprintView.BuildingEntry, BuildingFootprint.Geometry> GEOMETRY
+            = new java.util.IdentityHashMap<>();
+
+    public static void clearCache() { GEOMETRY.clear(); }
+
+    private static BuildingFootprint.Geometry geometry(TownBlueprintView.BuildingEntry building) {
+        var cached = GEOMETRY.get(building);
+        if (cached != null) return cached;
+        if (GEOMETRY.size() >= 256) GEOMETRY.clear();
+        var computed = BuildingFootprint.geometry(building.footprint());
+        GEOMETRY.put(building, computed);
+        return computed;
+    }
+
     private static double scale(int size) { return (size / 2 - 5) / 64.0; }
     private static int project(int origin, int size, double blocks) {
         return origin + size / 2 + (int) Math.round(blocks * scale(size));
@@ -30,7 +46,7 @@ public final class TownMapFootprint {
             }
             return;
         }
-        for (var edge : BuildingFootprint.boundary(building.footprint())) {
+        for (var edge : geometry(building).edges()) {
             int x1 = project(mapX, size, edge.x1() - center.getX() - 0.5);
             int x2 = project(mapX, size, edge.x2() - center.getX() - 0.5);
             int y1 = project(mapY, size, edge.z1() - center.getZ() - 0.5);
@@ -54,6 +70,6 @@ public final class TownMapFootprint {
         }
         int x = center.getX() + (int) Math.floor((mouseX - mapX - size / 2) / scale(size) + 0.5);
         int z = center.getZ() + (int) Math.floor((mouseY - mapY - size / 2) / scale(size) + 0.5);
-        return BuildingFootprint.contains(building.footprint(), x, z);
+        return geometry(building).contains(x, z);
     }
 }

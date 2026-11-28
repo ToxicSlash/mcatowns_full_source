@@ -14,6 +14,20 @@ import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 public final class ClientModNetworking {
     private ClientModNetworking() { }
 
+    private static void receiveBlueprint(net.minecraft.client.MinecraftClient client, net.minecraft.network.PacketByteBuf buf, boolean compact) {
+        TownBlueprintView view;
+        try {
+            view = compact ? TownBlueprintView.readCompact(buf) : TownBlueprintView.read(buf);
+        } catch (RuntimeException ignored) {
+            return;
+        }
+        client.execute(() -> {
+            TownMapFootprint.clearCache();
+            if (view.founding()) client.setScreen(new TownBlueprintScreen(view));
+            else McaBlueprintScreenBridge.open(view);
+        });
+    }
+
     public static void register() {
         ModNetworking.installClientPacketSender((id, writer) -> {
             var buf = PacketByteBufs.create();
@@ -21,18 +35,10 @@ public final class ClientModNetworking {
             ClientPlayNetworking.send(id, buf);
         });
 
-        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.OPEN_TOWN_BLUEPRINT, (client, handler, buf, sender) -> {
-            TownBlueprintView view;
-            try {
-                view = TownBlueprintView.read(buf);
-            } catch (RuntimeException ignored) {
-                return;
-            }
-            client.execute(() -> {
-                if (view.founding()) client.setScreen(new TownBlueprintScreen(view));
-                else McaBlueprintScreenBridge.open(view);
-            });
-        });
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.OPEN_TOWN_BLUEPRINT, (client, handler, buf, sender) ->
+                receiveBlueprint(client, buf, false));
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.OPEN_TOWN_BLUEPRINT_COMPACT, (client, handler, buf, sender) ->
+                receiveBlueprint(client, buf, true));
 
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.OPEN_TOWN_MANAGER, (client, handler, buf, sender) -> {
             TownManagerView view;

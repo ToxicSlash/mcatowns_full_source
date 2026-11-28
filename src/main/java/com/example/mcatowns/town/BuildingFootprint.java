@@ -20,8 +20,20 @@ public final class BuildingFootprint {
         return result;
     }
 
-    public static List<Edge> boundary(Collection<BlockPos> footprint) {
+    public record Geometry(Set<Cell> cells, List<Edge> edges) {
+        public boolean contains(int x, int z) { return cells.contains(new Cell(x, z)); }
+    }
+
+    public static Geometry geometry(Collection<BlockPos> footprint) {
         Set<Cell> cells = cells(footprint);
+        return new Geometry(Set.copyOf(cells), List.copyOf(edges(cells)));
+    }
+
+    public static List<Edge> boundary(Collection<BlockPos> footprint) {
+        return edges(cells(footprint));
+    }
+
+    private static List<Edge> edges(Set<Cell> cells) {
         List<Edge> edges = new ArrayList<>();
         for (Cell cell : cells) {
             int x = cell.x(), z = cell.z();

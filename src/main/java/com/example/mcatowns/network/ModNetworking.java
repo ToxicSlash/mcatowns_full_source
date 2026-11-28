@@ -52,6 +52,7 @@ public final class ModNetworking {
     public static final Identifier SILO_DEPOSIT = id("silo_deposit");
     public static final Identifier REQUEST_TOWN_BLUEPRINT = id("request_town_blueprint");
     public static final Identifier OPEN_TOWN_BLUEPRINT = id("open_town_blueprint");
+    public static final Identifier OPEN_TOWN_BLUEPRINT_COMPACT = id("open_town_blueprint_compact");
     public static final Identifier OPEN_TOWN_MANAGER = id("open_town_manager");
     public static final Identifier FOUND_TOWN = id("found_town");
     public static final Identifier REMOVE_TOWN = id("remove_town");
@@ -306,8 +307,13 @@ public final class ModNetworking {
 
     public static void openTownBlueprint(ServerPlayerEntity player, TownBlueprintView view) {
         PacketByteBuf buf = PacketByteBufs.create();
-        view.write(buf);
-        ServerPlayNetworking.send(player, OPEN_TOWN_BLUEPRINT, buf);
+        boolean compact = ServerPlayNetworking.canSend(player, OPEN_TOWN_BLUEPRINT_COMPACT);
+        if (compact) view.writeCompact(buf);
+        else view.write(buf);
+        if (Boolean.getBoolean("town.test.profile")) {
+            com.example.mcatowns.MCATowns.LOGGER.info("TOWN_BLUEPRINT_PACKET compact={} bytes={}", compact, buf.readableBytes());
+        }
+        ServerPlayNetworking.send(player, compact ? OPEN_TOWN_BLUEPRINT_COMPACT : OPEN_TOWN_BLUEPRINT, buf);
     }
 
     public static void openTownManager(ServerPlayerEntity player, TownManagerView view) {

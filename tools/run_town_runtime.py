@@ -126,6 +126,8 @@ def connected_probe(root, mods, binary, project):
             for marker in ("FOUND_DENIED", "FOUNDED", "MCA_BOUND", "INFRASTRUCTURE_DENIED", "CAMPFIRE", "REGISTER", "DUPLICATE", "RESIDENCE", "DUPLICATE_HOME", "SERVER", "VISITOR"):
                 if "TOWN_CONNECTED_" + marker + "_OK" not in server_text:
                     raise RuntimeError("Missing connected server marker: " + marker)
+            if "TOWN_BLUEPRINT_PACKET compact=true" not in server_text:
+                raise RuntimeError("Compact blueprint channel not negotiated in live client")
             if "TOWN_TICK_PROFILE towns=" not in server_text:
                 raise RuntimeError("Live town cycle profiler evidence missing")
             if not (shared / "town-connected-map.png").is_file() or not (shared / "ack-map").is_file():
@@ -204,7 +206,7 @@ def main():
                     raise RuntimeError("No production GameTest report")
                 xml = ET.parse(report)
                 cases = xml.findall(".//testcase")
-                if len(cases) < 15 or xml.findall(".//failure") or xml.findall(".//error"):
+                if len(cases) < 16 or xml.findall(".//failure") or xml.findall(".//error"):
                     raise RuntimeError("Production GameTest failure or incomplete report")
                 if "TOWN_MCA_WORLD_OK" not in log.read_text(encoding="utf-8", errors="replace"):
                     raise RuntimeError("MCA world marker absent")
