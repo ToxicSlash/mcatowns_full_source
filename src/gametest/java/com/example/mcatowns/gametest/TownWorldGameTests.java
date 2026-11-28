@@ -247,6 +247,70 @@ public final class TownWorldGameTests implements FabricGameTest {
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void ladderConnectedFloorsShareOneOutline(TestContext context) {
+        verticalHouse(context, true);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void stackedSeparateRoomsDoNotMerge(TestContext context) {
+        verticalHouse(context, false);
+    }
+
+    private static void verticalHouse(TestContext context, boolean connected) {
+        // Lower 3x3 room; upper 4x3 room with its own wider wall line.
+        // Both have floor/roof overhangs that are not interior cells.
+        for (int x = -1; x <= 6; x++) for (int z = -1; z <= 5; z++) {
+            context.setBlockState(new BlockPos(x, 1, z), Blocks.STONE);
+            context.setBlockState(new BlockPos(x, 4, z), Blocks.OAK_PLANKS);
+            context.setBlockState(new BlockPos(x, 7, z), Blocks.OAK_PLANKS);
+        }
+        for (int y : new int[]{2, 5}) {
+            int maxX = y == 2 ? 4 : 5;
+            for (int x = 0; x <= maxX; x++) for (int z = 0; z <= 4; z++) {
+                if (x == 0 || x == maxX || z == 0 || z == 4) {
+                    context.setBlockState(new BlockPos(x, y, z), Blocks.STONE_BRICKS);
+                    context.setBlockState(new BlockPos(x, y + 1, z), Blocks.STONE_BRICKS);
+                }
+            }
+        }
+        if (connected) {
+            // Ladder facing east is supported by the west wall. The floor
+            // hole at y=4 contains the same continuous ladder.
+            context.setBlockState(new BlockPos(0, 4, 2), Blocks.STONE_BRICKS);
+            var ladder = Blocks.LADDER.getDefaultState().with(net.minecraft.block.LadderBlock.FACING, Direction.EAST);
+            for (int y = 2; y <= 5; y++) context.setBlockState(new BlockPos(1, y, 2), ladder);
+        }
+        var world = context.getWorld();
+        Set<BlockPos> lower = new HashSet<>();
+        Set<BlockPos> upper = new HashSet<>();
+        for (int x = 1; x <= 3; x++) for (int z = 1; z <= 3; z++)
+            lower.add(context.getAbsolutePos(new BlockPos(x, 2, z)));
+        for (int x = 1; x <= 4; x++) for (int z = 1; z <= 3; z++)
+            upper.add(context.getAbsolutePos(new BlockPos(x, 5, z)));
+        Set<BlockPos> both = new HashSet<>(lower);
+        both.addAll(upper);
+        var first = TownBuildingService.describeDetectedStructure(world,
+                context.getAbsolutePos(new BlockPos(2, 2, 2))).orElseThrow();
+        var second = TownBuildingService.describeDetectedStructure(world,
+                context.getAbsolutePos(new BlockPos(2, 5, 2))).orElseThrow();
+        context.assertTrue(first.enclosed() && second.enclosed(), "Both floors must be enclosed");
+        context.assertTrue(new HashSet<>(first.footprint()).equals(connected ? both : lower),
+                "Wrong lower floor geometry: " + first.footprint());
+        context.assertTrue(new HashSet<>(second.footprint()).equals(connected ? both : upper),
+                "Wrong upper floor geometry: " + second.footprint());
+        context.assertTrue(BuildingFootprint.boundary(first.footprint()).size() == (connected ? 14 : 12),
+                "Projected wall outline must exclude overhangs");
+        context.assertTrue(first.max().getY() - first.min().getY() == (connected ? 3 : 0), "Incorrect vertical bounds");
+        var saved = TownSavedData.create();
+        var home = RegisteredTownBuilding.legacy("residence", first.anchor());
+        context.assertTrue(saved.registerBuilding(home), "Register lower room");
+        saved.setBuildingFootprint(home.id(), first.footprint());
+        context.assertTrue(TownBuildingService.overlapsRegisteredStructure(world, saved, second.footprint(), null) == connected,
+                "Only ladder-connected floors should be the same registered building");
+        context.complete();
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
     public void connectedRoomsIgnoreExteriorDoorAndRoof(TestContext context) {
         partitionedHouse(context, true);
     }

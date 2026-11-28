@@ -577,13 +577,60 @@ public final class TownBuildingService {
         BlockPos min = footprint.get(0);
         BlockPos max = footprint.get(0);
         for (BlockPos pos : footprint) {
-            min = new BlockPos(Math.min(min.getX(), pos.getX()), min.getY(), Math.min(min.getZ(), pos.getZ()));
-            max = new BlockPos(Math.max(max.getX(), pos.getX()), max.getY(), Math.max(max.getZ(), pos.getZ()));
+            min = new BlockPos(Math.min(min.getX(), pos.getX()), Math.min(min.getY(), pos.getY()), Math.min(min.getZ(), pos.getZ()));
+            max = new BlockPos(Math.max(max.getX(), pos.getX()), Math.max(max.getY(), pos.getY()), Math.max(max.getZ(), pos.getZ()));
         }
         return new MCAIntegration.BuildingBounds(min, max);
     }
 
     private static List<BlockPos> traceEnclosedFootprint(ServerWorld world, BlockPos center) {
+        List<BlockPos> first = traceEnclosedLevel(world, center);
+        if (first.isEmpty()) return List.of();
+        Set<BlockPos> connected = new java.util.LinkedHashSet<>(first);
+        ArrayDeque<BlockPos> frontier = new ArrayDeque<>(first);
+        Set<BlockPos> tried = new HashSet<>();
+        int attempts = 0;
+        while (!frontier.isEmpty()) {
+            BlockPos cell = frontier.removeFirst();
+            if (!isLadder(world, cell)) continue;
+            for (int direction : new int[]{-1, 1}) {
+                for (int distance = 1; distance <= 12; distance++) {
+                    BlockPos landing = cell.add(0, direction * distance, 0);
+                    // Only continuous ladders join floors. Never infer a
+                    // connection from projected overlap or a roof overhang.
+                    if (Math.abs(landing.getY() - center.getY()) > 24 || !isLadder(world, landing)) break;
+                    if (distance < 3 || connected.contains(landing) || !tried.add(landing)) continue;
+                    if (++attempts > 48) return List.of();
+                    if (!isInteriorCell(world, landing, landing.getY())) continue;
+                    // Require an actual walkable adjacent landing at this
+                    // height, not just the middle of a tall ladder shaft.
+                    boolean supported = false;
+                    for (var horizontal : net.minecraft.util.math.Direction.Type.HORIZONTAL) {
+                        BlockPos adjacent = landing.offset(horizontal);
+                        if (isInteriorCell(world, adjacent, landing.getY()) && !isLadder(world, adjacent)) {
+                            supported = true;
+                            break;
+                        }
+                    }
+                    if (!supported) continue;
+                    List<BlockPos> level = traceEnclosedLevel(world, landing);
+                    if (level.isEmpty() || !level.contains(landing)) continue;
+                    for (BlockPos pos : level) if (connected.add(pos)) {
+                        if (connected.size() > MAX_ENCLOSED_TRACE_CELLS) return List.of();
+                        frontier.addLast(pos);
+                    }
+                }
+            }
+        }
+        return List.copyOf(connected);
+    }
+
+    private static boolean isLadder(ServerWorld world, BlockPos pos) {
+        return !world.isOutOfHeightLimit(pos) && world.isChunkLoaded(pos) && world.getWorldBorder().contains(pos)
+                && world.getBlockState(pos).getBlock() instanceof net.minecraft.block.LadderBlock;
+    }
+
+    private static List<BlockPos> traceEnclosedLevel(ServerWorld world, BlockPos center) {
         BlockPos start = findInteriorStart(world, center);
         if (start == null) return List.of();
         List<BlockPos> firstRoom = traceSingleRoom(world, start, start, MIN_ENCLOSED_FLOOR_AREA);
@@ -739,7 +786,8 @@ public final class TownBuildingService {
 
     private static boolean isInteriorCell(ServerWorld world, BlockPos pos, int y) {
         if (pos.getY() != y || !world.isChunkLoaded(pos) || !world.getWorldBorder().contains(pos)
-                || !isSolidStructureBlock(world, pos.down()) || !hasRoof(world, pos, 12)) {
+                || (!isSolidStructureBlock(world, pos.down()) && !(isLadder(world, pos) && isLadder(world, pos.down())))
+                || !hasRoof(world, pos, 12)) {
             return false;
         }
         Block block = world.getBlockState(pos).getBlock();
@@ -748,6 +796,7 @@ public final class TownBuildingService {
                 // Beds are furniture occupying an interior floor cell. They
                 // must not make an otherwise enclosed room look open.
                 || block instanceof net.minecraft.block.BedBlock
+                || block instanceof net.minecraft.block.LadderBlock
                 // Common full-block furniture is also allowed inside the
                 // traced room. Ordinary building blocks remain structural.
                 || isInteriorFurnitureBlock(block);
@@ -1070,7 +1119,7 @@ public final class TownBuildingService {
     }
 
     private static boolean isEnclosureWallBlock(ServerWorld world, BlockPos pos) {
-        if (!world.isChunkLoaded(pos) || !world.getWorldBorder().contains(pos)) return false;
+        if (world.isOutOfHeightLimit(pos) || !world.isChunkLoaded(pos) || !world.getWorldBorder().contains(pos)) return false;
         net.minecraft.block.Block block = world.getBlockState(pos).getBlock();
         return isSolidStructureBlock(world, pos)
                 || block instanceof net.minecraft.block.AbstractGlassBlock
