@@ -42,6 +42,11 @@ public final class UnloadedActivityCompat {
 
     private static volatile boolean warnedIwReflection;
     private static volatile boolean warnedUaReflection;
+    private static long compatibilityProbeCallbacks;
+    private static long compatibilityProbeAttempts;
+
+    public static long compatibilityProbeCallbacks() { return compatibilityProbeCallbacks; }
+    public static long compatibilityProbeAttempts() { return compatibilityProbeAttempts; }
 
     private UnloadedActivityCompat() { }
 
@@ -63,6 +68,10 @@ public final class UnloadedActivityCompat {
 
         int attempts = UnloadedActivityCatchUpPolicy.environmentalAttempts(elapsedTicks, randomTickSpeed);
         if (attempts <= 0) return;
+        if (Boolean.getBoolean("town.test.mca")) {
+            compatibilityProbeCallbacks++;
+            compatibilityProbeAttempts += attempts;
+        }
 
         List<FarmArea> maintainedFarms = FarmWeedMaintenanceService.staffedFarmsForChunk(world, chunk.getPos());
         Random random = world.random;
@@ -80,6 +89,7 @@ public final class UnloadedActivityCompat {
             // behaviour this compatibility exists to preserve.
             BlockState state = world.getBlockState(pos);
             invokeIwGrowth(iwBlockTick, state, world, pos);
+            if (!iwReflectionAvailable) return;
 
             // CLEAR_SKY owns IW weed creation/spread. Staffed registered farms suppress only
             // fertile-soil clear-sky attempts; unrelated environmental weathering is untouched.
@@ -90,6 +100,7 @@ public final class UnloadedActivityCompat {
                 continue;
             }
             invokeIwGrowth(iwClearSky, state, world, pos);
+            if (!iwReflectionAvailable) return;
         }
     }
 
@@ -151,7 +162,7 @@ public final class UnloadedActivityCompat {
 
     private static boolean isMaintainedFarmPosition(List<FarmArea> farms, BlockPos pos) {
         for (FarmArea farm : farms) {
-            if (farm.containsXZ(pos)) return true;
+            if (farm.containsSoil(pos)) return true;
         }
         return false;
     }

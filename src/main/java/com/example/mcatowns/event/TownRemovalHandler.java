@@ -42,6 +42,7 @@ public final class TownRemovalHandler {
         registry.removeTown(context.anchor(), player.getUuid(), hasAdminAccess(player)).ifPresentOrElse(removed -> {
                     MCAIntegration.removeTown(world, removed.mcaTownId());
                     TownSavedData.get(world, removed.townId()).prepareForDeletion();
+                    com.example.mcatowns.integration.FarmWeedMaintenanceService.removeTown(world, removed.townId());
                     TownBanditSavedData.get(world).remove(removed.townId());
                     TownGuardRosterSavedData.get(world).removeTown(removed.townId());
                     player.sendMessage(Text.translatable("text.mcatowns.town_removed"), false);
@@ -50,6 +51,7 @@ public final class TownRemovalHandler {
                     if (hasAdminAccess(player) && context.townId().startsWith("mca_")) {
                         MCAIntegration.removeTown(world, context.townId());
                         TownSavedData.get(world, context.townId()).prepareForDeletion();
+                        com.example.mcatowns.integration.FarmWeedMaintenanceService.removeTown(world, context.townId());
                         TownBanditSavedData.get(world).remove(context.townId());
                         TownGuardRosterSavedData.get(world).removeTown(context.townId());
                         player.sendMessage(Text.translatable("text.mcatowns.town_removed"), false);

@@ -44,6 +44,11 @@ public final class FarmWeedMaintenanceService {
         BOOTSTRAPPED_PLAYER_TOWNS.remove(world);
     }
 
+    public static void removeTown(ServerWorld world, String townId) {
+        var towns = STAFFED_FARMS.get(world);
+        if (towns != null) towns.remove(townId);
+    }
+
     private FarmWeedMaintenanceService() { }
 
     public static void refreshTown(ServerWorld world, TownContext context, TownSavedData data) {
@@ -88,11 +93,16 @@ public final class FarmWeedMaintenanceService {
         for (FarmArea farm : maintained) {
             int removed = 0;
             for (int sample = 0; sample < SAMPLES_PER_FARM && removed < MAX_REMOVALS_PER_FARM; sample++) {
-                int x = randomCoordinate(random, farm.minX(), farm.maxX());
-                int z = randomCoordinate(random, farm.minZ(), farm.maxZ());
+                BlockPos soil = farm.tiles().isEmpty() ? null : farm.tiles().get(random.nextInt(farm.tiles().size()));
+                int x = soil == null ? randomCoordinate(random, farm.minX(), farm.maxX()) : soil.getX();
+                int z = soil == null ? randomCoordinate(random, farm.minZ(), farm.maxZ()) : soil.getZ();
                 int minY = Math.max(world.getBottomY(), farm.minY() - 1);
                 int maxY = Math.min(world.getTopY() - 1, farm.maxY() + 2);
                 maxY = Math.min(maxY, minY + MAX_VERTICAL_SAMPLE - 1);
+                if (soil != null) {
+                    minY = Math.max(world.getBottomY(), soil.getY() + 1);
+                    maxY = minY;
+                }
 
                 for (int y = minY; y <= maxY; y++) {
                     BlockPos pos = new BlockPos(x, y, z);
@@ -120,7 +130,7 @@ public final class FarmWeedMaintenanceService {
         for (RegisteredTownBuilding building : data.getRegisteredBuildings()) {
             if (!"farm".equals(building.type())) continue;
             if (building.status() != BuildingStatus.ACTIVE || building.workers().isEmpty()) continue;
-            result.add(FarmArea.from(building));
+            result.add(FarmArea.from(building, data.getBuildingFootprint(building.id())));
         }
         return List.copyOf(result);
     }
@@ -139,11 +149,27 @@ public final class FarmWeedMaintenanceService {
         return min + random.nextInt(256);
     }
 
-    public record FarmArea(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-        static FarmArea from(RegisteredTownBuilding building) {
+    public record FarmArea(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, List<BlockPos> tiles) {
+        public FarmArea {
+            tiles = List.copyOf(tiles);
+        }
+
+        public FarmArea(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+            this(minX, minY, minZ, maxX, maxY, maxZ, List.of());
+        }
+
+        static FarmArea from(RegisteredTownBuilding building, List<BlockPos> tiles) {
             return new FarmArea(
                     building.minPos().getX(), building.minPos().getY(), building.minPos().getZ(),
-                    building.maxPos().getX(), building.maxPos().getY(), building.maxPos().getZ());
+                    building.maxPos().getX(), building.maxPos().getY(), building.maxPos().getZ(), tiles);
+        }
+
+        public boolean containsSoil(BlockPos pos) {
+            // Older saves have no geometry. Preserve bounded legacy behavior
+            // until the next successful inspection supplies the real tiles.
+            return tiles.isEmpty()
+                    ? containsXZ(pos) && pos.getY() >= minY && pos.getY() <= maxY
+                    : tiles.contains(pos);
         }
 
         public boolean containsXZ(BlockPos pos) {

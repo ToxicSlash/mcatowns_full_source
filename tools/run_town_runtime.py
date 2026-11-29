@@ -206,10 +206,12 @@ def main():
                     raise RuntimeError("No production GameTest report")
                 xml = ET.parse(report)
                 cases = xml.findall(".//testcase")
-                if len(cases) < 21 or xml.findall(".//failure") or xml.findall(".//error"):
+                if len(cases) < 23 or xml.findall(".//failure") or xml.findall(".//error"):
                     raise RuntimeError("Production GameTest failure or incomplete report")
                 if "TOWN_MCA_WORLD_OK" not in log.read_text(encoding="utf-8", errors="replace"):
                     raise RuntimeError("MCA world marker absent")
+                if "TOWN_UA_CATCHUP_OK" not in log.read_text(encoding="utf-8", errors="replace"):
+                    raise RuntimeError("Real UA catch-up proof absent")
                 print("TOWN_PRODUCTION_SERVER_OK", len(cases))
                 # Separate normal server world, same remapped production jars; two genuine launches.
                 restart = root / "restart"

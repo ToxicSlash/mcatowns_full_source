@@ -28,6 +28,43 @@ import java.util.Set;
 /** Real server-world fixtures. The test mod is not included in the production jar. */
 public final class TownWorldGameTests implements FabricGameTest {
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void installedUnloadedActivityCatchUp(TestContext context) {
+        if (!Boolean.getBoolean("town.test.mca")) { context.complete(); return; }
+        var world = context.getWorld();
+        var pos = context.getAbsolutePos(new BlockPos(2, 2, 2));
+        context.assertTrue(com.example.mcatowns.integration.UnloadedActivityCompat.isUnloadedActivityLoaded(),
+                "Real installed Unloaded Activity required");
+        context.assertTrue(com.example.mcatowns.integration.UnloadedActivityCompat.isChunkSimulationEnabled(),
+                "Installed UA simulation API and config must be available");
+        int randomTickSpeed = world.getGameRules().getInt(net.minecraft.world.GameRules.RANDOM_TICK_SPEED);
+        context.assertTrue(randomTickSpeed > 0, "Random ticks must be enabled for compatibility test");
+        var chunk = world.getChunkManager().getWorldChunk(pos.getX() >> 4, pos.getZ() >> 4);
+        context.assertTrue(chunk != null, "Fixture chunk must be loaded");
+        long before = com.example.mcatowns.integration.UnloadedActivityCompat.compatibilityProbeCallbacks();
+        long beforeAttempts = com.example.mcatowns.integration.UnloadedActivityCompat.compatibilityProbeAttempts();
+        context.assertTrue(com.example.mcatowns.integration.UnloadedActivityCompat.simulateChunkNow(24000L, world, chunk),
+                "Call actual UA TimeMachine");
+        long calls = com.example.mcatowns.integration.UnloadedActivityCompat.compatibilityProbeCallbacks() - before;
+        long attempts = com.example.mcatowns.integration.UnloadedActivityCompat.compatibilityProbeAttempts() - beforeAttempts;
+        context.assertTrue(calls == 1 && attempts > 0 && attempts <= 256,
+                "UA hook must run exactly once with bounded work: " + calls + " / " + attempts);
+        System.out.println("TOWN_UA_CATCHUP_OK callbacks=" + calls + " attempts=" + attempts);
+        context.complete();
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void weedMaintenanceUsesRealFarmTiles(TestContext context) {
+        var soil = context.getAbsolutePos(new BlockPos(2, 2, 2));
+        var area = new com.example.mcatowns.integration.FarmWeedMaintenanceService.FarmArea(
+                soil.getX(), soil.getY(), soil.getZ(), soil.getX() + 2, soil.getY() + 2, soil.getZ() + 2,
+                List.of(soil, soil.east(), soil.south().up()));
+        context.assertTrue(area.containsSoil(soil) && area.containsSoil(soil.south().up()), "Real stepped farm tiles");
+        context.assertTrue(!area.containsSoil(soil.east(2).south(2)) && !area.containsSoil(soil.up()),
+                "Exclude courtyard and other elevations within bounding rectangle");
+        context.complete();
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
     public void compactFootprintPacketRoundTrip(TestContext context) {
         var origin = new BlockPos(-29000000, -50, 29000000);
         var cells = new java.util.ArrayList<BlockPos>();
