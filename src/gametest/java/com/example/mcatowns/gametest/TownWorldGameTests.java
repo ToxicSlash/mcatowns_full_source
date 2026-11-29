@@ -247,6 +247,73 @@ public final class TownWorldGameTests implements FabricGameTest {
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void staircaseConnectsSplitLevelRooms(TestContext context) {
+        stairHouse(context, 1, false);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void staircaseConnectsMultipleSteps(TestContext context) {
+        stairHouse(context, 3, false);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void openStaircaseDoesNotInventExteriorWalls(TestContext context) {
+        stairHouse(context, 1, true);
+    }
+
+    private static void stairHouse(TestContext context, int rise, boolean open) {
+        int high = 2 + rise;
+        int end = 7 + rise;
+        int roof = high + 2;
+        var stair = Blocks.OAK_STAIRS.getDefaultState()
+                .with(net.minecraft.block.StairsBlock.FACING, Direction.EAST);
+        Set<BlockPos> expected = new HashSet<>();
+        for (int x = -1; x <= end + 1; x++) for (int z = -1; z <= 5; z++) {
+            context.setBlockState(new BlockPos(x, 1, z), Blocks.STONE);
+            context.setBlockState(new BlockPos(x, roof, z), Blocks.OAK_PLANKS);
+        }
+        for (int x = 0; x <= end; x++) for (int z = 0; z <= 4; z++) {
+            if (x == 0 || x == end || z == 0 || z == 4) {
+                if (open && x == end && z == 2) continue;
+                for (int y = 2; y < roof; y++) context.setBlockState(new BlockPos(x, y, z), Blocks.STONE_BRICKS);
+            } else {
+                int floorY = 2 + Math.min(rise, Math.max(0, x - 3));
+                for (int y = 2; y < floorY; y++) {
+                    if (x >= 4 && x < 4 + rise && y == floorY - 1)
+                        context.setBlockState(new BlockPos(x, y, z), stair);
+                    else context.setBlockState(new BlockPos(x, y, z), Blocks.STONE);
+                }
+                expected.add(context.getAbsolutePos(new BlockPos(x, floorY, z)));
+            }
+        }
+        var world = context.getWorld();
+        BlockPos lower = context.getAbsolutePos(new BlockPos(2, 2, 2));
+        BlockPos upper = context.getAbsolutePos(new BlockPos(end - 1, high, 2));
+        var a = TownBuildingService.describeDetectedStructure(world, lower);
+        var b = TownBuildingService.describeDetectedStructure(world, upper);
+        if (open) {
+            context.assertTrue(a.isEmpty() || a.get().footprint().isEmpty(), "Open stairs invented a closed lower outline");
+            context.assertTrue(b.isEmpty() || b.get().footprint().isEmpty(), "Open stairs invented a closed upper outline");
+        } else {
+            var first = a.orElseThrow();
+            var second = b.orElseThrow();
+            context.assertTrue(first.enclosed() && second.enclosed(), "Stair-linked rooms must be enclosed");
+            context.assertTrue(new HashSet<>(first.footprint()).equals(expected), "Lower seed missed steps or included roof: " + first.footprint());
+            context.assertTrue(new HashSet<>(second.footprint()).equals(expected), "Upper seed differs from lower seed: " + second.footprint());
+            context.assertTrue(first.max().getY() - first.min().getY() == rise, "Wrong stair bounds");
+            context.assertTrue(BuildingFootprint.boundary(first.footprint()).size() == 2 * (end - 1 + 3),
+                    "Wrong outer wall perimeter");
+            var saved = TownSavedData.create();
+            var home = RegisteredTownBuilding.legacy("residence", first.anchor());
+            context.assertTrue(saved.registerBuilding(home), "Register stair-linked home");
+            saved.setBuildingFootprint(home.id(), first.footprint());
+            context.assertTrue(TownBuildingService.overlapsRegisteredStructure(world, saved, second.footprint(), null),
+                    "Other stair landing must not register a duplicate");
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
     public void ladderConnectedFloorsShareOneOutline(TestContext context) {
         verticalHouse(context, true);
     }

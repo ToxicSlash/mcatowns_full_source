@@ -585,6 +585,7 @@ public final class TownBuildingService {
 
     private static List<BlockPos> traceEnclosedFootprint(ServerWorld world, BlockPos center) {
         List<BlockPos> first = traceEnclosedLevel(world, center);
+        if (first.isEmpty()) first = traceStairConnectedFootprint(world, center);
         if (first.isEmpty()) return List.of();
         Set<BlockPos> connected = new java.util.LinkedHashSet<>(first);
         ArrayDeque<BlockPos> frontier = new ArrayDeque<>(first);
@@ -614,6 +615,7 @@ public final class TownBuildingService {
                     }
                     if (!supported) continue;
                     List<BlockPos> level = traceEnclosedLevel(world, landing);
+                    if (level.isEmpty()) level = traceStairConnectedFootprint(world, landing);
                     if (level.isEmpty() || !level.contains(landing)) continue;
                     for (BlockPos pos : level) if (connected.add(pos)) {
                         if (connected.size() > MAX_ENCLOSED_TRACE_CELLS) return List.of();
@@ -623,6 +625,89 @@ public final class TownBuildingService {
             }
         }
         return List.copyOf(connected);
+    }
+
+    /**
+     * Fallback for a floor interrupted by a real staircase. Every cell
+     * represents a supported foot position; elevation changes require a
+     * correctly oriented bottom-half stair. Each exposed side still needs a
+     * two-block wall, so uncovered porches and roof projections are rejected.
+     */
+    private static List<BlockPos> traceStairConnectedFootprint(ServerWorld world, BlockPos center) {
+        BlockPos start = null;
+        double distance = Double.MAX_VALUE;
+        for (BlockPos p : BlockPos.iterate(center.add(-2, 0, -2), center.add(2, 0, 2))) {
+            double d = p.getSquaredDistance(center);
+            if (d < distance && isStairWalkCell(world, p)) {
+                start = p.toImmutable();
+                distance = d;
+            }
+        }
+        if (start == null) return List.of();
+        Set<BlockPos> cells = new java.util.LinkedHashSet<>();
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        cells.add(start);
+        queue.add(start);
+        boolean stepped = false;
+        while (!queue.isEmpty()) {
+            BlockPos current = queue.removeFirst();
+            for (var direction : net.minecraft.util.math.Direction.Type.HORIZONTAL) {
+                BlockPos adjacent = current.offset(direction);
+                BlockPos next = null;
+                if (isStairWalkCell(world, adjacent)) {
+                    next = adjacent;
+                } else if (isAscendingStair(world, adjacent, direction)
+                        && isStairWalkCell(world, adjacent.up())
+                        && hasStairClearance(world, current)) {
+                    next = adjacent.up();
+                } else if (isAscendingStair(world, current.down(), direction.getOpposite())
+                        && isStairWalkCell(world, adjacent.down())
+                        && hasStairClearance(world, adjacent.down())) {
+                    next = adjacent.down();
+                }
+                if (next == null) {
+                    if (!hasEnclosureWallHeight(world, adjacent, current.getY())) return List.of();
+                    continue;
+                }
+                if (Math.abs(next.getX() - start.getX()) >= ENCLOSED_TRACE_RADIUS
+                        || Math.abs(next.getZ() - start.getZ()) >= ENCLOSED_TRACE_RADIUS
+                        || Math.abs(next.getY() - start.getY()) > 24) return List.of();
+                stepped |= current.getY() != next.getY();
+                if (cells.add(next.toImmutable())) {
+                    if (cells.size() > MAX_ENCLOSED_TRACE_CELLS) return List.of();
+                    queue.addLast(next.toImmutable());
+                }
+            }
+        }
+        return stepped && BuildingFootprint.cells(cells).size() >= MIN_ENCLOSED_FLOOR_AREA
+                ? List.copyOf(cells) : List.of();
+    }
+
+    private static boolean isAscendingStair(ServerWorld world, BlockPos pos, net.minecraft.util.math.Direction direction) {
+        if (world.isOutOfHeightLimit(pos) || !world.isChunkLoaded(pos) || !world.getWorldBorder().contains(pos)) return false;
+        var state = world.getBlockState(pos);
+        return state.getBlock() instanceof net.minecraft.block.StairsBlock
+                && state.get(net.minecraft.block.StairsBlock.HALF) == net.minecraft.block.enums.BlockHalf.BOTTOM
+                && state.get(net.minecraft.block.StairsBlock.SHAPE) == net.minecraft.block.enums.StairShape.STRAIGHT
+                && state.get(net.minecraft.block.StairsBlock.FACING) == direction;
+    }
+
+    private static boolean isStairWalkCell(ServerWorld world, BlockPos pos) {
+        if (!hasStairClearance(world, pos) || !hasRoof(world, pos, 12)) return false;
+        if (isInteriorCell(world, pos, pos.getY())) return true;
+        if (!world.isChunkLoaded(pos.down()) || world.isOutOfHeightLimit(pos.down())) return false;
+        var state = world.getBlockState(pos.down());
+        return state.getBlock() instanceof net.minecraft.block.StairsBlock
+                && state.get(net.minecraft.block.StairsBlock.HALF) == net.minecraft.block.enums.BlockHalf.BOTTOM
+                && state.get(net.minecraft.block.StairsBlock.SHAPE) == net.minecraft.block.enums.StairShape.STRAIGHT
+                && (world.getBlockState(pos).isAir() || world.getBlockState(pos).isReplaceable());
+    }
+
+    private static boolean hasStairClearance(ServerWorld world, BlockPos pos) {
+        BlockPos head = pos.up();
+        if (world.isOutOfHeightLimit(pos) || world.isOutOfHeightLimit(head)
+                || !world.isChunkLoaded(pos) || !world.getWorldBorder().contains(pos)) return false;
+        return world.getBlockState(head).getCollisionShape(world, head).isEmpty();
     }
 
     private static boolean isLadder(ServerWorld world, BlockPos pos) {
