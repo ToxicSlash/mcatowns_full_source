@@ -1,22 +1,22 @@
 # MCA Towns — current handoff
 
-Branch dev only; keep main unchanged. Fabric 1.20.1 / Java 17 compile, Java 21 reduced production fixture. Founding retains one Numismatics Crown and ten scraps.
+Branch dev only; keep main unchanged. Fabric 1.20.1 / Java 17 compile, Java 21 reduced production fixture. Founding retains one Numismatics Crown and ten scraps. User requested completing all feasible standalone/reduced fixture work before full-pack testing; do not launch the full pack until ADADV Edits baseline is verified.
 
 ## Verified checkpoint
-- 562027d: Linux 46210833186 and DevHub 46210833187 passed all 21 world tests, split-level one/three stair steps and open stair rejection, connected owner/visitor and remote restart. Prior 18 tests verified ladder-connected floors, disconnected stacked rooms and actual vertical bounds. Rect/L/U/furnished connected rooms, overhangs, footprint persistence and farm recovery verified.
-- Compact footprint 16386 -> 6155 bytes (62.4% reduction at 2048 cells), actual compact negotiation/cache parity. 1024-town scheduler peak 52; single-town cycle 0.3833–1.3551 ms after initial 10.5135 ms. Trade index ~6.6x on sparse 1024-town test. Not full-pack TPS/FPS.
-- 13 crops/6 soils, weeds excluded; Crown founding, ownership, duplicate prevention, remote restart and no force-load verified. MCA bell candidate bound mca_0; native house lookup not-detected/mature village unproved. External Create GameTests unresolved; split fixture verified.
-- Read shared DEVHUB_RUNNER_STANDARD.md and Cozy handoff (installed Unloaded Activity 0.6.3); original pack untouched.
+- bc2d846: Linux 46212255758 and DevHub 46212255771 passed all 23 production world tests; installed Unloaded Activity actual TimeMachine call produced exactly one callback/162 bounded attempts. Irregular 3D staffed farm membership, owner/visitor, restart and no forced load verified. Actual natural reload with Cozy remains unverified.
+- 562027d: 21 tests verified straight/split-level stairs, open rejection, ladder-connected floors, disconnected stacked rooms, exact perimeter/bounds, duplicate rejection. Rect/L/U/furnished connected rooms, overhangs, persistent footprint and farm anchor recovery passed. Compact footprint 16386 -> 6155 bytes; sparse 1024-town trade index ~6.6x; scheduler peak 52; single-town steady cycle 0.3833–1.3551 ms. Not full-pack TPS/FPS.
+- 13 crops/6 soils, weeds excluded; Crown founding, authority, MCA bell candidate binding mca_0 verified. Native house previously not-detected; mature village unverified. External Create GameTests unresolved; split fixture verified.
+- Shared DEVHUB_RUNNER_STANDARD.md read; source pack untouched.
 
 ## Active batch
-- Include actual installed Unloaded Activity in both runtime closures; fail discovery if absent. Production test calls real TimeMachine on loaded fixture chunk, requires Towns callback exactly once and bounded environmental attempts, stops on IW reflection failure. Test-only counters/log, no additional catch-up timer. Actual natural unload/reload and coexistence with Cozy still unverified.
-- Staffed farm weed maintenance samples exact saved soil tiles and their crop positions; UA suppression checks exact 3D soil positions, not bounding box. Legacy saves retain bounded fallback until inspection. Clear deleted town cache immediately. New world regressions for actual UA hook and irregular/stepped farm footprint. 23 required tests; pending verification.
-- Outstanding: native MCA house recognition/mature village, actual unload/reload and Cozy interaction, curved stairs/slabs/mezzanine layouts, full ADADV integration and representative performance.
+- MCA 1.20.1 upstream source confirms getBlocks stores only POIs, getBuildingAt uses containsPos(Vec3i), non-grouped native buildings expose real getPos0/getPos1 bounds and grouped types use proximity margins. Read-only local lookup now uses actual membership for enclosed native buildings, exact POI for grouped, no broad fallback/bootstrap or repeated per-block nearby scan. Source reference: Luke100000/minecraft-comes-alive branch 1.20.1; actual installed API still needs test verification.
+- Local enclosure remains mandatory for residence, with bed inside connected actual footprint; native registration via verified interior seed, no repeated registration if already known. Reject stale native empty outline. Native mayor lookup fails closed on reflection errors when required; allow authorized native mayors to inspect/register (UI already advertised), not other player towns. Loaded/border guards in MCA crop/bell scan and addon enclosure checks. New 24th production test verifies bed separated by wall vs connected door; real client must now prove native house recognition from air, bounds and outside rejection. Pending tests.
+- Next: mature MCA village recognition fixture, natural UA chunk unload/reload, Guard Villagers and specialist integration, remaining vertical layouts, Stage 4 UI/bandits/trade/specialist work per implementation plan. Hold full pack testing until ADADV Edits stable. Do not invent unapproved balance formulas. Full-pack tests deferred explicitly.
 
 ## Stages
 1. Essential regression infrastructure, real MCA/player founding, authority and gameplay.
 2. Farm and building detection/map correctness and existing systems verification.
 3. Profile town ticks, scans, saved state, network and unloaded activity.
 4. UI consolidation, military/bandits, trade, specialists per docs/IMPLEMENTATION_PLAN.md.
-5. Disposable ADADV-2.0 integration (exclude AutoModpack itself).
+5. Disposable ADADV-2.0 integration after ADADV Edits baseline verified.
 Queued runs are progress, not verified completion.

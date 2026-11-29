@@ -415,6 +415,29 @@ public final class TownWorldGameTests implements FabricGameTest {
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void residenceRequiresBedInsideItsOwnWalls(TestContext context) {
+        for (int x = 0; x <= 8; x++) for (int z = 0; z <= 4; z++) {
+            context.setBlockState(new BlockPos(x, 1, z), Blocks.STONE);
+            context.setBlockState(new BlockPos(x, 4, z), Blocks.OAK_PLANKS);
+            if (x == 0 || x == 4 || x == 8 || z == 0 || z == 4) {
+                context.setBlockState(new BlockPos(x, 2, z), Blocks.STONE_BRICKS);
+                context.setBlockState(new BlockPos(x, 3, z), Blocks.STONE_BRICKS);
+            }
+        }
+        var bed = Blocks.RED_BED.getDefaultState().with(net.minecraft.block.BedBlock.FACING, Direction.SOUTH);
+        context.setBlockState(new BlockPos(1, 2, 1), bed);
+        context.setBlockState(new BlockPos(1, 2, 2), bed.with(net.minecraft.block.BedBlock.PART, net.minecraft.block.enums.BedPart.HEAD));
+        var world = context.getWorld();
+        var left = context.getAbsolutePos(new BlockPos(2, 2, 2));
+        var right = context.getAbsolutePos(new BlockPos(6, 2, 2));
+        context.assertTrue(TownBuildingService.residenceFootprint(world, left).size() == 9, "Bed-owning room must qualify");
+        context.assertTrue(TownBuildingService.residenceFootprint(world, right).isEmpty(), "Neighbouring bed must not qualify");
+        placeDoor(context, new BlockPos(4, 2, 2), false);
+        context.assertTrue(TownBuildingService.residenceFootprint(world, right).size() == 21, "Connected room shares the bed");
+        context.complete();
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
     public void connectedRoomsIgnoreExteriorDoorAndRoof(TestContext context) {
         partitionedHouse(context, true);
     }

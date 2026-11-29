@@ -174,8 +174,18 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     var session = BlueprintSessionService.get(player);
                     require(session.inspectionPassed() && session.inspectionType().equals("residence"),
                             "Residence inspection failed: " + session.primaryDetected());
-                    System.out.println("TOWN_CONNECTED_NATIVE_HOUSE_TYPE " +
-                            MCAIntegration.getBuildingTypeAt(world, HOUSE.add(1, 0, 1)).orElse("not-detected"));
+                    BlockPos interior = HOUSE.add(2, 0, 2);
+                    String nativeType = MCAIntegration.getBuildingTypeAt(world, interior).orElseThrow(
+                            () -> new IllegalStateException("Native MCA failed to recognise air inside registered house"));
+                    require(java.util.Set.of("house", "big_house", "building").contains(nativeType),
+                            "Unexpected native house type: " + nativeType);
+                    var nativeBounds = MCAIntegration.getBuildingBoundsAt(world, interior).orElseThrow();
+                    require(nativeBounds.min().getX() <= interior.getX() && nativeBounds.max().getX() >= interior.getX()
+                            && nativeBounds.min().getZ() <= interior.getZ() && nativeBounds.max().getZ() >= interior.getZ(),
+                            "Native building bounds do not include air interior");
+                    require(MCAIntegration.getBuildingTypeAt(world, HOUSE.add(2, 0, -3)).isEmpty(),
+                            "Native house or grouped bell falsely matched outside");
+                    System.out.println("TOWN_CONNECTED_NATIVE_HOUSE_OK " + nativeType);
                     advance("residence_register");
                 } else if (phase.equals("residence_register")) {
                     require(data.getRegisteredBuildings().size() == 3, "Residence registration failed");

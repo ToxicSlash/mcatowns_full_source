@@ -68,8 +68,8 @@ public class MCAIntegration {
             Object mayorRank = Enum.valueOf((Class<Enum>) rankClass.asSubclass(Enum.class), "MAYOR");
             return (boolean) invoke(rank, "isAtLeast", new Class<?>[]{rankClass}, mayorRank);
         } catch (Throwable t) {
-            MCATowns.LOGGER.debug("Failed MCA mayor-rank lookup, falling back to allow", t);
-            return true;
+            MCATowns.LOGGER.debug("Failed MCA mayor-rank lookup; refusing native village authority", t);
+            return false;
         }
     }
 
@@ -133,7 +133,7 @@ public class MCAIntegration {
         }
 
         try {
-            Optional<?> village = findNearestVillage(serverPlayer.getServerWorld(), pos, 64);
+            Optional<?> village = findLocalVillage(serverPlayer.getServerWorld(), pos, 64);
             if (village.isEmpty()) {
                 return false;
             }
@@ -144,7 +144,7 @@ public class MCAIntegration {
             return (boolean) invoke(rank, "isAtLeast", new Class<?>[]{rankClass}, mayorRank);
         } catch (Throwable t) {
             MCATowns.LOGGER.debug("Failed MCA mayor-rank lookup for position {}", pos, t);
-            return true;
+            return false;
         }
     }
 
@@ -175,11 +175,14 @@ public class MCAIntegration {
 
     /** Registers a point-of-interest building through MCA's own village manager. */
     public static Optional<TownContext> registerBuilding(ServerWorld world, BlockPos pos) {
-        if (!isMcaLoaded()) return Optional.empty();
+        if (!isMcaLoaded() || !world.isChunkLoaded(pos) || world.isOutOfHeightLimit(pos)
+                || !world.getWorldBorder().contains(pos)) return Optional.empty();
         try {
             Class<?> managerClass = resolveMcaClass("server.world.data.VillageManager");
             Object manager = invokeStatic(managerClass, "get", new Class<?>[]{ServerWorld.class}, world);
-            invoke(manager, "processBuilding", new Class<?>[]{BlockPos.class}, pos);
+            Object result = invoke(manager, "processBuilding", new Class<?>[]{BlockPos.class}, pos);
+            if (Boolean.getBoolean("town.test.mca") || System.getProperty("town.test.connected") != null)
+                MCATowns.LOGGER.info("TOWN_MCA_NATIVE_SCAN pos={} result={}", pos, result);
             return findNearestTown(world, pos, 16);
         } catch (Throwable t) {
             MCATowns.LOGGER.warn("MCA could not register the Town Bell at {}", pos, t);
@@ -621,7 +624,6 @@ public class MCAIntegration {
         }
         try {
             Optional<?> buildingOpt = findBuildingAt(world, pos);
-            if (buildingOpt.isEmpty()) buildingOpt = findBuildingByCenter(world, pos);
             Object building = buildingOpt.orElse(null);
             if (building == null) return Optional.empty();
             String type = String.valueOf(invoke(building, "getType", new Class<?>[0]));
@@ -645,9 +647,14 @@ public class MCAIntegration {
     public static Optional<BuildingBounds> getBuildingBoundsAt(ServerWorld world, BlockPos pos) {
         try {
             Optional<?> buildingOpt = findBuildingAt(world, pos);
-            if (buildingOpt.isEmpty()) buildingOpt = findBuildingByCenter(world, pos);
             Object building = buildingOpt.orElse(null);
             if (building == null) return Optional.empty();
+            if (!isGroupedBuilding(building)) {
+                Vec3i min = (Vec3i) invoke(building, "getPos0", new Class<?>[0]);
+                Vec3i max = (Vec3i) invoke(building, "getPos1", new Class<?>[0]);
+                return Optional.of(new BuildingBounds(new BlockPos(min.getX(), min.getY(), min.getZ()),
+                        new BlockPos(max.getX(), max.getY(), max.getZ())));
+            }
             Map<?, ?> blocks = castMap(invoke(building, "getBlocks", new Class<?>[0]));
             BlockPos min = null;
             BlockPos max = null;
@@ -676,7 +683,6 @@ public class MCAIntegration {
     public static List<BlockPos> getBuildingFootprintAt(ServerWorld world, BlockPos pos) {
         try {
             Optional<?> buildingOpt = findBuildingAt(world, pos);
-            if (buildingOpt.isEmpty()) buildingOpt = findBuildingByCenter(world, pos);
             Object building = buildingOpt.orElse(null);
             if (building == null) return List.of();
             Map<?, ?> blocks = castMap(invoke(building, "getBlocks", new Class<?>[0]));
@@ -718,49 +724,54 @@ public class MCAIntegration {
 
     public record BuildingBounds(BlockPos min, BlockPos max) { }
 
+    // Native MCA records only recognised POI/furniture positions in getBlocks().
+    // Its containsPos(Vec3i) is the actual bounding-box membership check for
+    // normal buildings. Grouped POIs instead have a proximity margin; those
+    // are deliberately restricted to exact recorded block positions.
     private static Optional<?> findBuildingAt(ServerWorld world, BlockPos pos) throws Exception {
-        if (!isMcaLoaded()) return Optional.empty();
-        Optional<?> village = findNearestVillage(world, pos, Math.max(64, MCATownsConfig.get().mcaVillageSearchMargin));
+        if (!isMcaLoaded() || !world.isChunkLoaded(pos) || world.isOutOfHeightLimit(pos)
+                || !world.getWorldBorder().contains(pos)) return Optional.empty();
+        Optional<?> village = findLocalVillage(world, pos, Math.max(64, MCATownsConfig.get().mcaVillageSearchMargin));
         if (village.isEmpty()) return Optional.empty();
-        Optional<?> building = castOptional(invoke(village.get(), "getBuildingAt", new Class<?>[]{Vec3i.class}, pos));
-        if (building.isEmpty() || !buildingContainsPosition(building.get(), pos)) {
-            return Optional.empty();
+        Map<?, ?> buildings = castMap(invoke(village.get(), "getBuildings", new Class<?>[0]));
+        Object best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (Object building : buildings.values()) {
+            if (isRecordedPoi(building, pos)) return Optional.of(building);
+            if (isGroupedBuilding(building)
+                    || !(boolean) invoke(building, "containsPos", new Class<?>[]{Vec3i.class}, pos)) continue;
+            Vec3i center = (Vec3i) invoke(building, "getCenter", new Class<?>[0]);
+            double distance = pos.getSquaredDistance(center.getX(), center.getY(), center.getZ());
+            if (distance < bestDistance) {
+                best = building;
+                bestDistance = distance;
+            }
         }
-        return building;
+        return Optional.ofNullable(best);
     }
 
-    /**
-     * MCA's getBuildingAt can return the nearest building rather than a building
-     * containing the requested position. Never use that result for inspection.
-     */
-    private static boolean buildingContainsPosition(Object building, BlockPos pos) throws Exception {
+    private static boolean isGroupedBuilding(Object building) throws Exception {
+        Object type = invoke(building, "getBuildingType", new Class<?>[0]);
+        return (boolean) invoke(type, "grouped", new Class<?>[0]);
+    }
+
+    private static boolean isRecordedPoi(Object building, BlockPos pos) throws Exception {
         Map<?, ?> blocks = castMap(invoke(building, "getBlocks", new Class<?>[0]));
         for (Object value : blocks.values()) {
             if (!(value instanceof Iterable<?> positions)) continue;
             for (Object entry : positions) {
-                if (entry instanceof Vec3i vec
-                        && vec.getX() == pos.getX()
-                        && vec.getY() == pos.getY()
-                        && vec.getZ() == pos.getZ()) {
-                    return true;
-                }
+                if (entry instanceof Vec3i vec && vec.getX() == pos.getX()
+                        && vec.getY() == pos.getY() && vec.getZ() == pos.getZ()) return true;
             }
         }
         return false;
     }
 
-    private static Optional<?> findBuildingByCenter(ServerWorld world, BlockPos pos) throws Exception {
-        if (!isMcaLoaded()) return Optional.empty();
-        Optional<?> village = findNearestVillage(world, pos, Math.max(64, MCATownsConfig.get().mcaVillageSearchMargin));
-        if (village.isEmpty()) return Optional.empty();
-        Map<?, ?> buildings = castMap(invoke(village.get(), "getBuildings", new Class<?>[0]));
-        for (Object building : buildings.values()) {
-            Vec3i center = (Vec3i) invoke(building, "getCenter", new Class<?>[0]);
-            if (center.getX() == pos.getX() && center.getY() == pos.getY() && center.getZ() == pos.getZ()) {
-                return Optional.of(building);
-            }
-        }
-        return Optional.empty();
+    /** Read-only local lookup; never scans for bells or expands to a distant village. */
+    private static Optional<?> findLocalVillage(ServerWorld world, BlockPos pos, int margin) throws Exception {
+        Class<?> managerClass = resolveMcaClass("server.world.data.VillageManager");
+        Object manager = invokeStatic(managerClass, "get", new Class<?>[]{ServerWorld.class}, world);
+        return castOptional(invoke(manager, "findNearestVillage", new Class<?>[]{BlockPos.class, int.class}, pos, margin));
     }
 
     public static List<BlockPos> getNearestTownStorageCenters(ServerWorld world, BlockPos pos) {
@@ -819,7 +830,8 @@ public class MCAIntegration {
                         continue;
                     }
                     p.set(x, y, z);
-                    if (world.getBlockState(p).isIn(BlockTags.CROPS)) {
+                    if (world.isChunkLoaded(p) && world.getWorldBorder().contains(p)
+                            && world.getBlockState(p).isIn(BlockTags.CROPS)) {
                         found++;
                         if (found >= limit) {
                             return found;
@@ -903,7 +915,8 @@ public class MCAIntegration {
                 for (int dy = -8; dy <= 8; dy++) {
                     for (int dz = -radius; dz <= radius; dz++) {
                         cursor.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
-                        if (world.getBlockState(cursor).isOf(Blocks.BELL)) {
+                        if (world.isChunkLoaded(cursor) && world.getWorldBorder().contains(cursor)
+                                && !world.isOutOfHeightLimit(cursor) && world.getBlockState(cursor).isOf(Blocks.BELL)) {
                             processBuilding.invoke(villageManager, cursor.toImmutable());
                         }
                     }

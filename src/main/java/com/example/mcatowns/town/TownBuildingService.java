@@ -214,7 +214,7 @@ public final class TownBuildingService {
                     field.min(), field.max(), field.tiles()));
         }
         Optional<String> mcaType = MCAIntegration.getBuildingTypeAt(world, pos);
-        if (mcaType.isPresent()) {
+        if (mcaType.isPresent() && !java.util.Set.of("town_center", "townhall", "village_center", "graveyard").contains(mcaType.get())) {
             // MCA's block map includes blocks at roof height. Never project that
             // directly onto the floor plan: overhangs are not walls.
             List<BlockPos> footprint = traceEnclosedFootprint(world, pos);
@@ -222,9 +222,11 @@ public final class TownBuildingService {
                 if (!footprint.isEmpty()) break;
                 footprint = traceEnclosedFootprint(world, pos.add(0, dy, 0));
             }
-            MCAIntegration.BuildingBounds bounds = boundsForFootprint(footprint, pos);
-            return Optional.of(new DetectedStructure("mca_" + mcaType.get(), "Unregistered Structure", true,
-                    pos, bounds.min(), bounds.max(), footprint));
+            if (!footprint.isEmpty()) {
+                MCAIntegration.BuildingBounds bounds = boundsForFootprint(footprint, pos);
+                return Optional.of(new DetectedStructure("mca_" + mcaType.get(), "Unregistered Structure", true,
+                        pos, bounds.min(), bounds.max(), footprint));
+            }
         }
         if (isEither(world, pos, Blocks.CAMPFIRE, Blocks.SOUL_CAMPFIRE)) {
             return Optional.of(new DetectedStructure("campfire", "Campfire", false, pos, pos, pos, List.of()));
@@ -489,7 +491,13 @@ public final class TownBuildingService {
         if (TownRemovalHandler.hasAdminAccess(player)) {
             return TownManager.findExistingTown(world, player.getBlockPos(), Math.max(64, TownManager.getTownSearchMargin())).orElse(null);
         }
-        return PlayerTownRegistry.get(world).getOwnedTown(player.getUuid()).orElse(null);
+        var owned = PlayerTownRegistry.get(world).getOwnedTown(player.getUuid());
+        if (owned.isPresent()) return owned.get();
+        // Match the native mayor permissions advertised by the blueprint.
+        // A native MCA rank must never confer ownership over player towns.
+        return TownManager.findExistingTown(world, player.getBlockPos(), 64)
+                .filter(t -> "mca".equals(t.source()) && t.center().getSquaredDistance(player.getBlockPos()) <= 64.0 * 64.0)
+                .filter(t -> TownManager.hasMayorAuthority(player, t)).orElse(null);
     }
 
     private static BlockPos detectPosition(ServerWorld world, ServerPlayerEntity player) {
@@ -556,18 +564,11 @@ public final class TownBuildingService {
         BlockPos farm = findNearbyFarm(world, origin, 8);
         if (farm != null) return farm;
 
-        // The player is usually standing in air inside an MCA building, so
-        // probe nearby solid structure blocks instead of requiring the player
-        // position itself to be one of MCA's registered blocks.
-        for (BlockPos probe : BlockPos.iterate(origin.add(-4, -2, -4), origin.add(4, 3, 4))) {
-            if (world.getBlockState(probe).isAir()) continue;
-            Optional<BlockPos> center = MCAIntegration.getBuildingCenterAt(world, probe);
-            if (center.isPresent() && describeDetectedStructure(world, center.get())
-                    .map(DetectedStructure::enclosed).orElse(false)) {
-                return center.get();
-            }
-        }
-        return null;
+        // Native MCA's bounding membership now recognises air cells directly.
+        // Avoid hundreds of repeated village/POI scans on each blueprint tick.
+        return MCAIntegration.getBuildingCenterAt(world, origin)
+                .filter(center -> describeDetectedStructure(world, center)
+                        .map(DetectedStructure::enclosed).orElse(false)).orElse(null);
     }
 
     private static MCAIntegration.BuildingBounds boundsForFootprint(List<BlockPos> footprint, BlockPos fallback) {
@@ -1033,11 +1034,25 @@ public final class TownBuildingService {
     }
 
     private static BlockPos validateResidence(ServerWorld world, BlockPos pos) {
-        MCAIntegration.registerBuilding(world, pos);
-        BlockPos center = MCAIntegration.getBuildingCenterAt(world, pos).orElse(pos);
-        boolean enclosed = MCAIntegration.getBuildingTypeAt(world, pos).filter(RESIDENCE_TYPES::contains).isPresent()
-                || isEnclosedBuilding(world, center);
-        return enclosed && hasBed(world, center) ? center : null;
+        List<BlockPos> footprint = residenceFootprint(world, pos);
+        if (footprint.isEmpty()) return null;
+        // Register the native building using a verified interior seed, not a
+        // potentially solid bounding-box centre or the neighbouring room.
+        BlockPos seed = footprint.contains(pos) ? pos : footprint.get(0);
+        if (MCAIntegration.getBuildingTypeAt(world, seed).isEmpty()) MCAIntegration.registerBuilding(world, seed);
+        return seed;
+    }
+
+    /** Residence eligibility is based on its own connected enclosed footprint,
+     * not a nearby bed or a potentially stale native MCA bounding box. */
+    public static List<BlockPos> residenceFootprint(ServerWorld world, BlockPos pos) {
+        List<BlockPos> footprint = traceEnclosedFootprint(world, pos);
+        if (footprint.isEmpty()) return List.of();
+        for (BlockPos cell : footprint) {
+            if (world.isChunkLoaded(cell) && world.getBlockState(cell).getBlock() instanceof net.minecraft.block.BedBlock)
+                return footprint;
+        }
+        return List.of();
     }
 
     private static boolean validateFarm(ServerWorld world, BlockPos center) {

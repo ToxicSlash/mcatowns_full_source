@@ -163,6 +163,7 @@ public class TownManager {
     }
 
     private static boolean isSolidStructureBlock(ServerWorld world, BlockPos pos) {
+        if (world.isOutOfHeightLimit(pos) || !world.isChunkLoaded(pos) || !world.getWorldBorder().contains(pos)) return false;
         BlockState state = world.getBlockState(pos);
         return state.isSolidBlock(world, pos);
     }
