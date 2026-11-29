@@ -37,13 +37,17 @@ public final class ServerCombatEventsHandler {
             TownContext context;
             TownSavedData data;
             if (guard) {
-                // Guard Villagers only count as town residents once explicitly affiliated. Avoid MCA/world discovery for
-                // unrelated guard deaths by using the lightweight player-town registry first.
-                context = PlayerTownRegistry.get(world).findNearest(entity.getBlockPos(), 64).orElse(null);
+                // Patrols and escorts can cross towns; use saved affiliation,
+                // never the location of the death, to identify the home town.
+                var roster = TownGuardRosterSavedData.get(world);
+                String townId = roster.townOf(entity.getUuid()).orElse(null);
+                if (townId == null) return;
+                roster.remove(townId, entity.getUuid());
+                context = PlayerTownRegistry.get(world).getTownById(townId)
+                        .or(() -> MCAIntegration.getTownById(world, townId)).orElse(null);
                 if (context == null) return;
-                data = TownSavedData.get(world, context.townId());
+                data = TownSavedData.get(world, townId);
                 if (!data.getResidents().contains(entity.getUuid())) return;
-                TownGuardRosterSavedData.get(world).remove(context.townId(), entity.getUuid());
             } else {
                 TownSpecialistRegistry.get(world).remove(entity.getUuid());
                 context = TownManager.findExistingTown(world, entity.getBlockPos(), TownManager.getTownSearchMargin()).orElse(null);
@@ -51,10 +55,17 @@ public final class ServerCombatEventsHandler {
                 data = TownSavedData.get(world, context.townId());
             }
 
-            if ("player_created".equals(context.source())) data.removeResident(entity.getUuid());
-            TownBuildingSnapshot snapshot = MCAIntegration.scanBuildings(world, context.center());
-            TownStatsRefresher.refresh(world, context.center(), data, snapshot);
-            int graveyardMitigation = Math.min(5, snapshot.graveyards() * 2);
+            if ("player_created".equals(context.source()) && !data.getResidents().contains(entity.getUuid())) return;
+            if (guard || "player_created".equals(context.source())) data.removeResident(entity.getUuid());
+            // A distant patrol death must not scan/load its home town.
+            int graveyardMitigation = 0;
+            if (world.isChunkLoaded(context.center())) {
+                TownBuildingSnapshot snapshot = MCAIntegration.scanBuildings(world, context.center());
+                TownStatsRefresher.refresh(world, context.center(), data, snapshot);
+                graveyardMitigation = Math.min(5, snapshot.graveyards() * 2);
+            } else {
+                com.example.mcatowns.town.TownBuildingService.refreshDerivedValues(data);
+            }
             int penalty = TownDefenseSystem.mitigateVillagerDeathPenalty(
                     data,
                     Math.max(1, MCATownsConfig.get().deathHappinessPenalty - graveyardMitigation)

@@ -17,6 +17,15 @@ import java.util.UUID;
 public final class TownGuardRosterSavedData extends PersistentState {
     private static final String SAVE_ID = "mcatowns_guard_roster";
     private final Map<String, Set<UUID>> guardsByTown = new HashMap<>();
+    private final Map<UUID, String> townByGuard = new HashMap<>();
+
+    public java.util.Optional<String> townOf(UUID guardId) {
+        return java.util.Optional.ofNullable(townByGuard.get(guardId));
+    }
+
+    public Set<UUID> guards(String townId) {
+        return Set.copyOf(guardsByTown.getOrDefault(townId, Collections.emptySet()));
+    }
 
     public static TownGuardRosterSavedData get(ServerWorld world) {
         return world.getPersistentStateManager().getOrCreate(
@@ -39,7 +48,14 @@ public final class TownGuardRosterSavedData extends PersistentState {
                 NbtCompound guard = guardList.getCompound(j);
                 if (guard.containsUuid("Id")) guards.add(guard.getUuid("Id"));
             }
-            if (!guards.isEmpty()) data.guardsByTown.put(townId, guards);
+            if (!guards.isEmpty()) data.guardsByTown.computeIfAbsent(townId, ignored -> new HashSet<>()).addAll(guards);
+        }
+        // Deterministic repair of old duplicate affiliations.
+        for (String townId : data.guardsByTown.keySet().stream().sorted().toList()) {
+            Set<UUID> guards = data.guardsByTown.get(townId);
+            boolean removed = guards.removeIf(id -> data.townByGuard.putIfAbsent(id, townId) != null);
+            if (removed) data.markDirty();
+            if (guards.isEmpty()) data.guardsByTown.remove(townId);
         }
         return data;
     }
@@ -73,8 +89,12 @@ public final class TownGuardRosterSavedData extends PersistentState {
 
     public boolean add(String townId, UUID guardId) {
         if (townId == null || townId.isBlank() || guardId == null) return false;
+        if (townByGuard.containsKey(guardId)) return false;
         boolean added = guardsByTown.computeIfAbsent(townId, ignored -> new HashSet<>()).add(guardId);
-        if (added) markDirty();
+        if (added) {
+            townByGuard.put(guardId, townId);
+            markDirty();
+        }
         return added;
     }
 
@@ -82,11 +102,17 @@ public final class TownGuardRosterSavedData extends PersistentState {
         Set<UUID> guards = guardsByTown.get(townId);
         if (guards == null || guardId == null || !guards.remove(guardId)) return false;
         if (guards.isEmpty()) guardsByTown.remove(townId);
+        townByGuard.remove(guardId, townId);
         markDirty();
         return true;
     }
 
     public void removeTown(String townId) {
-        if (townId != null && guardsByTown.remove(townId) != null) markDirty();
+        if (townId == null) return;
+        Set<UUID> removed = guardsByTown.remove(townId);
+        if (removed != null) {
+            removed.forEach(id -> townByGuard.remove(id, townId));
+            markDirty();
+        }
     }
 }

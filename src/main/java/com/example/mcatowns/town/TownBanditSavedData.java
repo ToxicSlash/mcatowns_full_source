@@ -147,6 +147,7 @@ public final class TownBanditSavedData extends PersistentState {
         for (int i = 0; i < updated.size(); i++) {
             BanditEncounter encounter = updated.get(i);
             if (encounter.id().equals(encounterId)) {
+                if (encounter.spawned() || memberCount <= 0) return false;
                 updated.set(i, encounter.withSpawned(now, memberCount));
                 put(townId, state.withEncounters(updated));
                 return true;
@@ -162,6 +163,7 @@ public final class TownBanditSavedData extends PersistentState {
         for (int i = 0; i < updated.size(); i++) {
             BanditEncounter encounter = updated.get(i);
             if (!encounter.id().equals(encounterId)) continue;
+            if (!encounter.spawned() || encounter.remainingMembers() <= 0) return false;
             if (encounter.remainingMembers() <= 1) {
                 updated.remove(i);
                 put(townId, state.withEncounters(updated));

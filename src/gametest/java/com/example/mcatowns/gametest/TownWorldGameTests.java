@@ -28,6 +28,70 @@ import java.util.Set;
 /** Real server-world fixtures. The test mod is not included in the production jar. */
 public final class TownWorldGameTests implements FabricGameTest {
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void guardAffiliationAndNativeAttributes(TestContext context) {
+        var roster = new com.example.mcatowns.town.TownGuardRosterSavedData();
+        var id = UUID.randomUUID();
+        context.assertTrue(roster.add("home", id) && !roster.add("other", id), "Guard cannot belong to two towns");
+        var restored = com.example.mcatowns.town.TownGuardRosterSavedData.fromNbt(
+                ((net.minecraft.world.PersistentState) roster).writeNbt(new NbtCompound()));
+        context.assertTrue(restored.townOf(id).orElseThrow().equals("home") && restored.count("home") == 1,
+                "Guard affiliation must survive persistence");
+        restored.removeTown("home");
+        context.assertTrue(restored.townOf(id).isEmpty() && restored.add("other", id), "Town removal must clear reverse roster");
+        if (Boolean.getBoolean("town.test.mca")) {
+            var guardId = new Identifier("guardvillagers", "guard");
+            context.assertTrue(Registries.ENTITY_TYPE.containsId(guardId), "Installed Guard Villagers guard missing");
+            var world = context.getWorld();
+            var entity = Registries.ENTITY_TYPE.get(guardId).create(world);
+            context.assertTrue(entity instanceof net.minecraft.entity.LivingEntity, "Native guard must be living");
+            var guard = (net.minecraft.entity.LivingEntity) entity;
+            context.assertTrue(com.example.mcatowns.integration.GuardVillagersIntegration.isGuardEntity(guard),
+                    "Native guard identification failed");
+            var data = TownSavedData.create();
+            data.setProgressionCapacities(4, 0);
+            context.assertTrue(data.addResident(guard.getUuid()), "Register native guard");
+            var pos = context.getAbsolutePos(new BlockPos(2, 2, 2));
+            context.assertTrue(data.registerBuilding("guard_post", pos), "Fixture guard post");
+            guard.refreshPositionAndAngles(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, 0, 0);
+            context.assertTrue(world.spawnEntity(guard), "Spawn actual guard");
+            try {
+                var armour = net.minecraft.entity.attribute.EntityAttributes.GENERIC_ARMOR;
+                double before = guard.getAttributeValue(armour);
+                com.example.mcatowns.integration.GuardStatIntegration.applyTownDefenceBonuses(world, pos, data, 8);
+                double after = guard.getAttributeValue(armour);
+                context.assertTrue(Math.abs(after - before - 1.5) < 0.001, "Native guard defence bonus missing");
+                com.example.mcatowns.integration.GuardStatIntegration.applyTownDefenceBonuses(world, pos, data, 8);
+                context.assertTrue(guard.getAttributeValue(armour) == after, "Guard defence bonus stacked");
+                com.example.mcatowns.integration.GuardStatIntegration.clearTownBonuses(guard);
+                context.assertTrue(guard.getAttributeValue(armour) == before, "Guard bonus removal failed");
+                System.out.println("TOWN_NATIVE_GUARD_OK base=" + before + " buff=" + after);
+            } finally {
+                guard.discard();
+            }
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void banditReservationsAreSingleUse(TestContext context) {
+        var saved = new com.example.mcatowns.town.TownBanditSavedData();
+        var encounter = saved.reserveEncounter("town", com.example.mcatowns.town.BanditEncounterType.CAMP,
+                context.getAbsolutePos(new BlockPos(2, 2, 2)), 1L, 1);
+        context.assertTrue(encounter != null, "Reserve camp");
+        context.assertTrue(!saved.recordEncounterMemberDeath("town", encounter.id()), "Unspawned reservation cannot be cleared by death");
+        context.assertTrue(saved.markEncounterSpawned("town", encounter.id(), 2L, 2), "First materialisation");
+        context.assertTrue(!saved.markEncounterSpawned("town", encounter.id(), 3L, 4), "Cannot materialise twice");
+        var restored = com.example.mcatowns.town.TownBanditSavedData.fromNbt(
+                ((net.minecraft.world.PersistentState) saved).writeNbt(new NbtCompound()));
+        context.assertTrue(restored.getEncounter("town", encounter.id()).orElseThrow().remainingMembers() == 2,
+                "Remaining members must persist");
+        context.assertTrue(!restored.recordEncounterMemberDeath("town", encounter.id()), "First member not final");
+        context.assertTrue(restored.recordEncounterMemberDeath("town", encounter.id()), "Second member clears camp");
+        context.assertTrue(!restored.recordEncounterMemberDeath("town", encounter.id()), "Cleared reservation cannot be consumed twice");
+        context.complete();
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
     public void installedUnloadedActivityCatchUp(TestContext context) {
         if (!Boolean.getBoolean("town.test.mca")) { context.complete(); return; }
         var world = context.getWorld();

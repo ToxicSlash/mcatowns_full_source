@@ -200,8 +200,10 @@ public final class TownBanditSystem {
     }
 
     public static void onCampCleared(ServerWorld world, String townId, UUID encounterId) {
-        TownBanditSavedData.get(world).clearEncounter(townId, encounterId);
-        onCampCleared(world, townId);
+        var saved = TownBanditSavedData.get(world);
+        var encounter = saved.getEncounter(townId, encounterId).orElse(null);
+        if (encounter != null && encounter.type() == BanditEncounterType.CAMP && encounter.spawned()
+                && saved.clearEncounter(townId, encounterId)) onCampCleared(world, townId);
     }
 
     /**
@@ -281,6 +283,10 @@ public final class TownBanditSystem {
             }
         }
         if (townId == null || townId.isBlank()) return false;
+        // Consume the marker once; replayed death notifications cannot reduce
+        // pressure or count the same encounter member twice.
+        if (!entity.removeCommandTag(BANDIT_TAG)) return false;
+        if (PlayerTownRegistry.get(world).getTownById(townId).isEmpty()) return true;
 
         boolean finalCampMember = false;
         if (encounterId != null) {

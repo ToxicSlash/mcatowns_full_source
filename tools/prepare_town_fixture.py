@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "town-desktop-inputs"
 # Core dependencies already pinned by the existing Loom build.
 BUILTINS = {"minecraft", "java", "fabricloader"}
-OPTIONAL = {"farmersdelight", "farm_and_charm", "bountifulfares", "immersive_weathering", "numismatics", "unloadedactivity"}
+OPTIONAL = {"farmersdelight", "farm_and_charm", "bountifulfares", "immersive_weathering", "numismatics", "unloadedactivity", "guardvillagers"}
 
 def sha(path):
     with path.open("rb") as f:
@@ -119,8 +119,9 @@ def main():
     records = [(p, m) for p, m in records if m and m.get("environment") != "client"
                and m.get("id") not in {"automodpack", "mcatowns"}]
     roots = {"mca", "fabric-api"} | {m["id"] for _, m in records if m["id"] in OPTIONAL}
-    if "unloadedactivity" not in roots:
-        raise RuntimeError("Installed Unloaded Activity is required for the compatibility fixture")
+    for required in ("unloadedactivity", "guardvillagers"):
+        if required not in roots:
+            raise RuntimeError("Installed " + required + " is required for the compatibility fixture")
     # Create brings its own GameTests via Numismatics. Keep the original
     # farming baseline separate; connected gameplay still includes Numismatics.
     baseline = resolve_closure(records, roots - {"numismatics"})
