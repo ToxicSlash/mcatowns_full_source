@@ -216,6 +216,8 @@ def main():
                     raise RuntimeError("Installed Guard Villagers proof absent")
                 if "TOWN_STANDALONE_WEED_OK" not in log.read_text(encoding="utf-8", errors="replace"):
                     raise RuntimeError("Standalone weed maintenance proof absent")
+                if "TOWN_FARM_SCOPE_LIFECYCLE_OK" not in log.read_text(encoding="utf-8", errors="replace"):
+                    raise RuntimeError("Farm scope persistence and lifecycle proof absent")
                 print("TOWN_PRODUCTION_SERVER_OK", len(cases))
                 # Separate normal server world, same remapped production jars; two genuine launches.
                 restart = root / "restart"

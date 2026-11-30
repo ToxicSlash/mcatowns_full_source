@@ -167,7 +167,7 @@ public final class TownWorldGameTests implements FabricGameTest {
         var data = TownSavedData.create();
         data.setProgressionCapacities(4, 0);
         context.assertTrue(data.addResident(worker), "Fixture worker");
-        var farm = new RegisteredTownBuilding(UUID.randomUUID(), "farm", 1, soil, soil, soil,
+        var farm = new RegisteredTownBuilding(UUID.randomUUID(), "farm", 1, soil, soil, soil.east(),
                 BuildingStatus.ACTIVE, 0, List.of(worker), 0, 12);
         context.assertTrue(data.registerBuilding(farm), "Fixture farm");
         data.setBuildingFootprint(farm.id(), List.of(soil));
@@ -187,6 +187,14 @@ public final class TownWorldGameTests implements FabricGameTest {
             com.example.mcatowns.integration.FarmWeedMaintenanceService.maintainLoadedFarms(world, town, data);
             context.assertTrue(world.getBlockState(soil.up()).isAir(), "Standalone fallback must maintain staffed field");
             context.assertTrue(world.getBlockState(soil.east().up()).isOf(weeds.get()), "Unregistered neighbouring soil must be untouched");
+            // The excluded neighbour is inside the saved bounds, not merely outside the field.
+            world.setBlockState(soil.up(), weeds.get().getDefaultState());
+            data.replaceBuilding(farm.withStatus(BuildingStatus.INFRASTRUCTURE_BLOCKED));
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.maintainLoadedFarms(world, town, data);
+            context.assertTrue(world.getBlockState(soil.up()).isOf(weeds.get()), "Blocked farm must not perform fallback maintenance");
+            data.replaceBuilding(farm.withWorkers(List.of(), BuildingStatus.UNDERSTAFFED));
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.maintainLoadedFarms(world, town, data);
+            context.assertTrue(world.getBlockState(soil.up()).isOf(weeds.get()), "Unstaffed farm must not perform fallback maintenance");
             System.out.println("TOWN_STANDALONE_WEED_OK");
         } finally {
             rule.set(previous, world.getServer());
@@ -217,14 +225,44 @@ public final class TownWorldGameTests implements FabricGameTest {
                     "Assigned worker must not weed bounding rectangle or neighbouring fields");
             context.assertTrue(com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, outsider, soil.add(2, 0, 2)),
                     "Unassigned natural farmer must retain native behaviour");
-            data.replaceBuilding(farm.withStatus(BuildingStatus.INFRASTRUCTURE_BLOCKED));
-            com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(world, town, data);
+            var restored = TownSavedData.fromNbt(((net.minecraft.world.PersistentState) data).writeNbt(new NbtCompound()));
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.removeTown(world, town.townId());
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(world, town, restored);
+            context.assertTrue(com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, worker, soil.south().up())
+                    && !com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, worker, soil.south()),
+                    "Saved worker scope must preserve exact vertical geometry after cache rebuild");
+            var chunk = new net.minecraft.util.math.ChunkPos(soil);
+            context.assertTrue(com.example.mcatowns.integration.FarmWeedMaintenanceService.staffedFarmsForChunk(world, chunk)
+                    .stream().anyMatch(area -> area.containsSoil(soil) && !area.containsSoil(soil.south())),
+                    "Unloaded Activity must receive the rebuilt exact staffed footprint");
+            restored.setBuildingFootprint(farm.id(), List.of());
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(world, town, restored);
+            context.assertTrue(!com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, worker, soil),
+                    "Unknown legacy geometry must not authorise physical worker AI");
+            restored.setBuildingFootprint(farm.id(), List.of(soil, soil.east(), soil.south().up()));
+            restored.replaceBuilding(farm.withStatus(BuildingStatus.UNDERSTAFFED));
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(world, town, restored);
+            context.assertTrue(com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, worker, soil),
+                    "An assigned worker on an understaffed farm still has its exact physical scope");
+            restored.replaceBuilding(farm.withStatus(BuildingStatus.INFRASTRUCTURE_BLOCKED));
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(world, town, restored);
             context.assertTrue(!com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, worker, soil),
                     "Blocked farm cannot supply physical work");
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(world, town, data);
             data.replaceBuilding(farm.withWorkers(List.of(), BuildingStatus.UNDERSTAFFED));
             com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(world, town, data);
             context.assertTrue(com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, worker, soil.add(2, 0, 2)),
                     "Unassignment must remove scope immediately");
+            data.replaceBuilding(farm);
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(world, town, data);
+            data.removeResident(worker);
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(world, town, data);
+            context.assertTrue(com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, worker, soil.add(2, 0, 2)),
+                    "Departed resident must not retain a worker scope");
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.removeTown(world, town.townId());
+            context.assertTrue(com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, worker, soil.add(2, 0, 2)),
+                    "Deleted town must not retain a worker scope");
+            System.out.println("TOWN_FARM_SCOPE_LIFECYCLE_OK");
         } finally {
             com.example.mcatowns.integration.FarmWeedMaintenanceService.removeTown(world, town.townId());
         }
