@@ -49,7 +49,9 @@ public final class TownResidentDetails {
     }
 
     public static String status(Entity entity, RegisteredTownBuilding workplace) {
-        if (isGuard(entity)) return workplace == null ? "On Patrol" : "Working";
+        if (entity == null) return "Unloaded";
+        // Do not claim patrols until a real patrol assignment exists.
+        if (isGuard(entity)) return workplace == null ? "Idle" : "Working";
         return workplace == null ? "Idle" : "Working";
     }
 

@@ -28,6 +28,35 @@ import java.util.Set;
 /** Real server-world fixtures. The test mod is not included in the production jar. */
 public final class TownWorldGameTests implements FabricGameTest {
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void barracksPendingHireSurvivesSaveAndRefundsOnce(TestContext context) {
+        var world = context.getWorld();
+        var pos = context.getAbsolutePos(new BlockPos(2, 2, 2));
+        var block = com.example.mcatowns.registry.ModBlocks.BARRACKS;
+        world.setBlockState(pos, block.getDefaultState());
+        var original = (com.example.mcatowns.blockentity.BarracksBlockEntity) world.getBlockEntity(pos);
+        UUID owner = UUID.randomUUID();
+        original.startSearch(world.getTime() + 1200L, owner, "fixture_missing_town", "minecraft:emerald", 7);
+        var restored = new com.example.mcatowns.blockentity.BarracksBlockEntity(pos, block.getDefaultState());
+        restored.readNbt(original.createNbt());
+        context.assertTrue(restored.isSearching() && restored.getHiringPlayer().equals(owner)
+                && restored.getHiringTownId().equals("fixture_missing_town")
+                && restored.getChargedCost() == 7 && restored.getHireReadyTick() == original.getHireReadyTick(),
+                "Pending hire data must survive NBT");
+        var box = new net.minecraft.util.math.Box(pos).expand(2);
+        int before = world.getEntitiesByClass(net.minecraft.entity.ItemEntity.class, box,
+                e -> e.getStack().isOf(net.minecraft.item.Items.EMERALD)).stream().mapToInt(e -> e.getStack().getCount()).sum();
+        world.setBlockState(pos, Blocks.AIR.getDefaultState());
+        context.assertTrue(!original.isSearching(), "Removed barracks must cancel pending hire");
+        com.example.mcatowns.town.BarracksHireService.cancelSearch(world, pos, original);
+        int after = world.getEntitiesByClass(net.minecraft.entity.ItemEntity.class, box,
+                e -> e.getStack().isOf(net.minecraft.item.Items.EMERALD)).stream().mapToInt(e -> e.getStack().getCount()).sum();
+        context.assertTrue(after - before == 7, "Offline refund must happen exactly once");
+        context.assertTrue(com.example.mcatowns.town.TownResidentDetails.status(null, null).equals("Unloaded"),
+                "Unloaded residents must not be shown as actively working");
+        context.complete();
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
     public void guardAffiliationAndNativeAttributes(TestContext context) {
         var roster = new com.example.mcatowns.town.TownGuardRosterSavedData();
         var id = UUID.randomUUID();

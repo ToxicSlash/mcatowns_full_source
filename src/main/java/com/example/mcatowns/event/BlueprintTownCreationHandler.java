@@ -170,19 +170,21 @@ public final class BlueprintTownCreationHandler {
                     TownBuildingDefinition assignedDefinition = assigned == null ? null
                             : TownBuildingDefinition.get(assigned.type());
                     String specialistType = data.getSpecialists().getOrDefault(id, "");
+                    boolean guard = com.example.mcatowns.town.TownGuardRosterSavedData.get(player.getServerWorld())
+                            .contains(town.townId(), id) || TownResidentDetails.isGuard(entity);
                     String workplace = assigned == null ? "Unassigned" : assignedDefinition == null
                             ? assigned.type() : assignedDefinition.displayName();
                     return new TownBlueprintView.ResidentEntry(
                             id,
                             name,
                             TownResidentDetails.happiness(entity),
-                            TownResidentDetails.occupation(entity, specialistType),
+                            guard ? "Guard" : TownResidentDetails.occupation(entity, specialistType),
                             specialistType,
                             "Not assigned",
                             assigned == null ? new java.util.UUID(0L, 0L) : assigned.id(),
                             workplace,
                             TownResidentDetails.status(entity, assigned),
-                            TownResidentDetails.isGuard(entity)
+                            guard
                     );
                 }).toList(),
                 data.getRegisteredBuildings().stream().limit(64).map(building -> {

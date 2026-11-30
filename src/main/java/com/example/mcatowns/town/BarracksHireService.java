@@ -30,7 +30,8 @@ public final class BarracksHireService {
 
     public static void searchForHires(ServerPlayerEntity player, BlockPos pos) {
         ServerWorld world = player.getServerWorld();
-        if (!world.isChunkLoaded(pos) || !world.getBlockState(pos).isOf(ModBlocks.BARRACKS)) return;
+        if (player.squaredDistanceTo(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5) > 64.0
+                || !world.isChunkLoaded(pos) || !world.getBlockState(pos).isOf(ModBlocks.BARRACKS)) return;
         if (!(world.getBlockEntity(pos) instanceof BarracksBlockEntity barracks)) return;
 
         TownContext context = TownManager.findExistingTown(world, pos, Math.max(64, TownManager.getTownSearchMargin())).orElse(null);
@@ -96,7 +97,8 @@ public final class BarracksHireService {
         int chargedCost = barracks.getChargedCost();
         barracks.clearSearch();
 
-        TownContext context = PlayerTownRegistry.get(world).getTownById(townId).orElse(null);
+        TownContext context = PlayerTownRegistry.get(world).getTownById(townId)
+                .or(() -> com.example.mcatowns.integration.MCAIntegration.getTownById(world, townId)).orElse(null);
         if (context == null) {
             refund(world, pos, hiringPlayer, chargedCurrency, chargedCost);
             return;
@@ -118,6 +120,17 @@ public final class BarracksHireService {
         notifyPlayer(world, hiringPlayer, "A guard has arrived at the Barracks.");
     }
 
+    /** A broken/replaced Barracks must not silently consume a pending hire payment. */
+    public static void cancelSearch(ServerWorld world, BlockPos pos, BarracksBlockEntity barracks) {
+        if (!barracks.isSearching()) return;
+        UUID player = barracks.getHiringPlayer();
+        String currency = barracks.getChargedCurrencyId();
+        int cost = barracks.getChargedCost();
+        barracks.clearSearch();
+        refund(world, pos, player, currency, cost);
+        notifyPlayer(world, player, "Guard hire cancelled; your hiring currency was refunded.");
+    }
+
     public static int remainingSeconds(ServerWorld world, BarracksBlockEntity barracks) {
         if (!barracks.isSearching()) return 0;
         long remaining = Math.max(0L, barracks.getHireReadyTick() - world.getTime());
@@ -132,6 +145,7 @@ public final class BarracksHireService {
 
         living.refreshPositionAndAngles(pos.getX() + 0.5D, pos.getY() + 1.0D, pos.getZ() + 0.5D,
                 world.getRandom().nextFloat() * 360.0F, 0.0F);
+        if (!world.isSpaceEmpty(living) || !world.getWorldBorder().contains(living.getBlockPos())) return false;
         if (living instanceof MobEntity mob) mob.setPersistent();
         if (!world.spawnEntity(living)) return false;
 

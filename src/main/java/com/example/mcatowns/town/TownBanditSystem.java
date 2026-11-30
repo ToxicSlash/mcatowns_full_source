@@ -285,7 +285,7 @@ public final class TownBanditSystem {
         if (townId == null || townId.isBlank()) return false;
         // Consume the marker once; replayed death notifications cannot reduce
         // pressure or count the same encounter member twice.
-        if (!entity.removeCommandTag(BANDIT_TAG)) return false;
+        if (!entity.getCommandTags().remove(BANDIT_TAG)) return false;
         if (PlayerTownRegistry.get(world).getTownById(townId).isEmpty()) return true;
 
         boolean finalCampMember = false;

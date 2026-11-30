@@ -48,6 +48,15 @@ public class BarracksBlock extends Block implements BlockEntityProvider {
     }
 
     @Override
+    public void onStateReplaced(BlockState state, World world, BlockPos pos, BlockState newState, boolean moved) {
+        if (!state.isOf(newState.getBlock()) && world instanceof ServerWorld server
+                && world.getBlockEntity(pos) instanceof BarracksBlockEntity barracks) {
+            com.example.mcatowns.town.BarracksHireService.cancelSearch(server, pos, barracks);
+        }
+        super.onStateReplaced(state, world, pos, newState, moved);
+    }
+
+    @Override
     public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
         if (!world.isClient) {
             BlockEntity be = world.getBlockEntity(pos);
