@@ -146,6 +146,42 @@ public final class TownWorldGameTests implements FabricGameTest {
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void cozyWorkerAssignmentScope(TestContext context) {
+        var world = context.getWorld();
+        var soil = context.getAbsolutePos(new BlockPos(2, 2, 2));
+        var worker = UUID.randomUUID();
+        var outsider = UUID.randomUUID();
+        var town = new com.example.mcatowns.town.TownContext("fixture_cozy_scope_" + worker, soil, soil, "player_created", false);
+        var data = TownSavedData.create();
+        data.setProgressionCapacities(4, 0);
+        context.assertTrue(data.addResident(worker), "Fixture worker");
+        var farm = new RegisteredTownBuilding(UUID.randomUUID(), "farm", 1, soil, soil, soil.add(2, 1, 2),
+                BuildingStatus.ACTIVE, 0, List.of(worker), 0, 12);
+        context.assertTrue(data.registerBuilding(farm), "Fixture farm");
+        data.setBuildingFootprint(farm.id(), List.of(soil, soil.east(), soil.south().up()));
+        try {
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(world, town, data);
+            context.assertTrue(com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, worker, soil),
+                    "Assigned worker may weed registered soil");
+            context.assertTrue(!com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, worker, soil.add(2, 0, 2)),
+                    "Assigned worker must not weed bounding rectangle or neighbouring fields");
+            context.assertTrue(com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, outsider, soil.add(2, 0, 2)),
+                    "Unassigned natural farmer must retain native behaviour");
+            data.replaceBuilding(farm.withStatus(BuildingStatus.INFRASTRUCTURE_BLOCKED));
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(world, town, data);
+            context.assertTrue(!com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, worker, soil),
+                    "Blocked farm cannot supply physical work");
+            data.replaceBuilding(farm.withWorkers(List.of(), BuildingStatus.UNDERSTAFFED));
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(world, town, data);
+            context.assertTrue(com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, worker, soil.add(2, 0, 2)),
+                    "Unassignment must remove scope immediately");
+        } finally {
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.removeTown(world, town.townId());
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
     public void weedMaintenanceUsesRealFarmTiles(TestContext context) {
         var soil = context.getAbsolutePos(new BlockPos(2, 2, 2));
         var area = new com.example.mcatowns.integration.FarmWeedMaintenanceService.FarmArea(

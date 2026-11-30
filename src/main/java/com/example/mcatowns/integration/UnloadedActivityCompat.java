@@ -94,7 +94,7 @@ public final class UnloadedActivityCompat {
             // CLEAR_SKY owns IW weed creation/spread. Staffed registered farms suppress only
             // fertile-soil clear-sky attempts; unrelated environmental weathering is untouched.
             state = world.getBlockState(pos);
-            if (state.isIn(IW_FERTILE_BLOCKS)
+            if (world.getGameRules().getBoolean(GameRules.DO_MOB_GRIEFING) && state.isIn(IW_FERTILE_BLOCKS)
                     && isMaintainedFarmPosition(maintainedFarms, pos)
                     && random.nextDouble() < UnloadedActivityCatchUpPolicy.staffedFarmWeedSuppression()) {
                 continue;

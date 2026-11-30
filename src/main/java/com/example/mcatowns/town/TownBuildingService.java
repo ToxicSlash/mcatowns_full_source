@@ -147,6 +147,7 @@ public final class TownBuildingService {
             InventoryHelper.remove(player.getInventory(), currency, definition.registrationCurrency());
         }
         refreshInspectionState(world, data, TownManager.getDay(world));
+        com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(world, town, data);
         player.sendMessage(Text.translatable("text.mcatowns.building_registered_named", definition.displayName()), false);
     }
 
@@ -456,6 +457,7 @@ public final class TownBuildingService {
         }
         if (data.unregisterBuilding(target.pos())) {
             refreshDerivedValues(data);
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(player.getServerWorld(), town, data);
             player.sendMessage(Text.literal("Removed building: " + target.type()), true);
         }
     }

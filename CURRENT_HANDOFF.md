@@ -21,3 +21,8 @@ Branch dev only; keep main unchanged. Fabric 1.20.1 / Java 17 compile, Java 21 r
 4. UI consolidation, military/bandits, trade, specialists per docs/IMPLEMENTATION_PLAN.md.
 5. Disposable ADADV-2.0 integration after ADADV Edits baseline verified.
 Queued runs are progress, not verified completion.
+
+## Farming integration (user requested Stage 1 only)
+- Cozy retains native MCA farmer weed targeting/removal, crop mechanics and native UA odds; Towns exposes an optional canWorkerWeed(world, UUID, soil) API with cached exact registered footprint, refresh on assignment/removal and periodic town ticks even if anchor unloaded. Unassigned natural farmers remain unchanged. Blocked/unknown legacy geometry cannot authorise physical work; active and understaffed workers use exact cells.
+- Negotiated Cozy TownFarmBridge.ownsTownFarmWeeding disables the separate loaded periodic weed removal only when the new Cozy bridge is active. Older/disabled/absent Cozy retains Towns fallback, now respecting mobGriefing. UA environmental catch-up and unsupported custom crop hooks remain in Towns; existing staffed farm suppression also respects mobGriefing. Cozy native historical growth is not replaced or replayed. No balance changes. Need joint reduced fixture validation, no full pack.
+- Added production world worker-scope regression. Corrected stale unit expectation of Idle for unloaded residents: prior 13f7990 Linux 46508091925 failed that assertion (intentional display change). Guard and bandit development paused at user request; their earlier changes still need verification.

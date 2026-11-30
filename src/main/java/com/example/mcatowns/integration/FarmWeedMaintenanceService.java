@@ -38,21 +38,88 @@ public final class FarmWeedMaintenanceService {
     // World identity keeps cached farms isolated across sessions.
     private static final Map<ServerWorld, Map<String, List<FarmArea>>> STAFFED_FARMS = new ConcurrentHashMap<>();
     private static final Set<ServerWorld> BOOTSTRAPPED_PLAYER_TOWNS = ConcurrentHashMap.newKeySet();
+    private static final Map<ServerWorld, Map<java.util.UUID, WorkerFarm>> WORKER_FARMS = new ConcurrentHashMap<>();
+    private static final Map<ServerWorld, Map<String, Set<java.util.UUID>>> TOWN_WORKERS = new ConcurrentHashMap<>();
+
+    private record WorkerFarm(String townId, Set<BlockPos> soil) { }
+
+    /** Optional cross-mod API. The query never loads terrain or walks entities.
+     * Unassigned farmers retain native MCA behaviour. Assigned farm workers
+     * may weed only exact saved soil tiles, not the bounding rectangle. */
+    public static boolean canWorkerWeed(ServerWorld world, java.util.UUID workerId, BlockPos soil) {
+        bootstrapPlayerCreatedTowns(world);
+        var workers = WORKER_FARMS.get(world);
+        WorkerFarm assignment = workers == null ? null : workers.get(workerId);
+        return assignment == null || assignment.soil().contains(soil);
+    }
+
+    private static void removeWorkerScopes(ServerWorld world, String townId) {
+        var byTown = TOWN_WORKERS.get(world);
+        var workers = WORKER_FARMS.get(world);
+        if (byTown == null || workers == null) return;
+        var previous = byTown.remove(townId);
+        if (previous != null) for (var id : previous) {
+            workers.computeIfPresent(id, (key, value) -> value.townId().equals(townId) ? null : value);
+        }
+    }
+
+    private static void refreshWorkerScopes(ServerWorld world, String townId, TownSavedData data) {
+        removeWorkerScopes(world, townId);
+        var workers = WORKER_FARMS.computeIfAbsent(world, ignored -> new ConcurrentHashMap<>());
+        Set<java.util.UUID> current = new java.util.HashSet<>();
+        for (var building : data.getRegisteredBuildings()) {
+            if (!"farm".equals(building.type())) continue;
+            // No inferred rectangle for physical AI on legacy or invalid farms.
+            Set<BlockPos> allowed = building.status() == BuildingStatus.ACTIVE || building.status() == BuildingStatus.UNDERSTAFFED
+                    ? Set.copyOf(data.getBuildingFootprint(building.id())) : Set.of();
+            for (var worker : building.workers()) if (data.getResidents().contains(worker)) {
+                workers.put(worker, new WorkerFarm(townId, allowed));
+                current.add(worker);
+            }
+        }
+        if (!current.isEmpty()) TOWN_WORKERS.computeIfAbsent(world, ignored -> new ConcurrentHashMap<>())
+                .put(townId, Set.copyOf(current));
+    }
+
+    /** New Cozy versions explicitly negotiate responsibility. Older versions
+     * or disabled farming leave the standalone Towns fallback intact. */
+    public static boolean usesPhysicalCozyWeeding() {
+        return CozyCapability.active();
+    }
+
+    private static final class CozyCapability {
+        private static final java.lang.reflect.Method METHOD = find();
+        private static java.lang.reflect.Method find() {
+            if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("adadv_cozy_addons")) return null;
+            try {
+                return Class.forName("dev.adadv.cozy.farming.TownFarmBridge").getMethod("ownsTownFarmWeeding");
+            } catch (ReflectiveOperationException | LinkageError ignored) { return null; }
+        }
+        static boolean active() {
+            if (METHOD == null) return false;
+            try { return Boolean.TRUE.equals(METHOD.invoke(null)); }
+            catch (ReflectiveOperationException | LinkageError ignored) { return false; }
+        }
+    }
 
     public static void clearWorld(ServerWorld world) {
         STAFFED_FARMS.remove(world);
         BOOTSTRAPPED_PLAYER_TOWNS.remove(world);
+        WORKER_FARMS.remove(world);
+        TOWN_WORKERS.remove(world);
     }
 
     public static void removeTown(ServerWorld world, String townId) {
         var towns = STAFFED_FARMS.get(world);
         if (towns != null) towns.remove(townId);
+        removeWorkerScopes(world, townId);
     }
 
     private FarmWeedMaintenanceService() { }
 
     public static void refreshTown(ServerWorld world, TownContext context, TownSavedData data) {
         if (world == null || context == null || data == null) return;
+        refreshWorkerScopes(world, context.townId(), data);
         List<FarmArea> farms = staffedFarms(data);
         Map<String, List<FarmArea>> byTown = STAFFED_FARMS.computeIfAbsent(world, ignored -> new ConcurrentHashMap<>());
         if (farms.isEmpty()) {
@@ -85,7 +152,8 @@ public final class FarmWeedMaintenanceService {
 
     public static void maintainLoadedFarms(ServerWorld world, TownContext context, TownSavedData data) {
         refreshTown(world, context, data);
-        if (!isMaintenanceTick(world, context)) return;
+        if (usesPhysicalCozyWeeding() || !world.getGameRules().getBoolean(net.minecraft.world.GameRules.DO_MOB_GRIEFING)
+                || !isMaintenanceTick(world, context)) return;
 
         Random random = world.random;
         Map<String, List<FarmArea>> byTown = STAFFED_FARMS.get(world);

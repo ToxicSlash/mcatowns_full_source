@@ -153,7 +153,12 @@ public final class ServerTickEventsHandler {
                                  TownTradeSystem.LinkIndex links, Map<String, TownSavedData> dataByTown, long cycleStart) {
         BlockPos anchor = context.center();
         TownSavedData data = dataByTown.get(context.townId());
-        if (data == null || !world.getWorldBorder().contains(anchor) || !world.isChunkLoaded(anchor)) return;
+        if (data == null) return;
+        if (!world.getWorldBorder().contains(anchor) || !world.isChunkLoaded(anchor)) {
+            // Farm assignment metadata remains available during unloaded catch-up.
+            FarmWeedMaintenanceService.refreshTown(world, context, data);
+            return;
+        }
 
         TownBuildingSnapshot daySnapshot = null;
         TownBuildingSnapshot latestSnapshot = null;
@@ -226,6 +231,8 @@ public final class ServerTickEventsHandler {
 
         if (UnloadedActivityCompat.isImmersiveWeatheringLoaded()) {
             FarmWeedMaintenanceService.maintainLoadedFarms(world, context, data);
+        } else {
+            FarmWeedMaintenanceService.refreshTown(world, context, data);
         }
         VillagerBusinessIntegration.tickMcaVillagersForStores(world, anchor, data, effectiveBusinessRadius, cycleStart);
     }

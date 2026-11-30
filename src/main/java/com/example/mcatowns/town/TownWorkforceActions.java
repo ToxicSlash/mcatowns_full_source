@@ -31,6 +31,7 @@ public final class TownWorkforceActions {
                 refreshOutput(player, data, building);
             }
         }
+        com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(player.getServerWorld(), town, data);
         BlueprintTownCreationHandler.openRequestedBlueprint(player);
     }
 
@@ -41,6 +42,7 @@ public final class TownWorkforceActions {
         TownWorkforceSystem.autoAssign(data);
         refreshAllOutputs(player, data);
         player.sendMessage(Text.literal("Available residents assigned to open workplaces."), true);
+        com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(player.getServerWorld(), town, data);
         BlueprintTownCreationHandler.openRequestedBlueprint(player);
     }
 

@@ -12,6 +12,6 @@ class TownResidentDetailsTest {
         assertEquals(-1, TownResidentDetails.happiness(null));
         assertEquals("Blacksmith", TownResidentDetails.occupation(null, "blacksmith"));
         assertEquals("Resident", TownResidentDetails.occupation(null, ""));
-        assertEquals("Idle", TownResidentDetails.status(null, null));
+        assertEquals("Unloaded", TownResidentDetails.status(null, null));
     }
 }
