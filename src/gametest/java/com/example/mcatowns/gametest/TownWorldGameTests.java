@@ -37,7 +37,10 @@ public final class TownWorldGameTests implements FabricGameTest {
         UUID owner = UUID.randomUUID();
         original.startSearch(world.getTime() + 1200L, owner, "fixture_missing_town", "minecraft:emerald", 7);
         var restored = new com.example.mcatowns.blockentity.BarracksBlockEntity(pos, block.getDefaultState());
-        restored.readNbt(original.createNbt());
+        // Both calls must resolve against the mapped vanilla declaring type,
+        // not an inherited/overridden method on a separately remapped addon class.
+        ((net.minecraft.block.entity.BlockEntity) restored).readNbt(
+                ((net.minecraft.block.entity.BlockEntity) original).createNbt());
         context.assertTrue(restored.isSearching() && restored.getHiringPlayer().equals(owner)
                 && restored.getHiringTownId().equals("fixture_missing_town")
                 && restored.getChargedCost() == 7 && restored.getHireReadyTick() == original.getHireReadyTick(),
@@ -142,6 +145,53 @@ public final class TownWorldGameTests implements FabricGameTest {
         context.assertTrue(calls == 1 && attempts > 0 && attempts <= 256,
                 "UA hook must run exactly once with bounded work: " + calls + " / " + attempts);
         System.out.println("TOWN_UA_CATCHUP_OK callbacks=" + calls + " attempts=" + attempts);
+        context.complete();
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void standaloneFarmMaintenanceRespectsMobGriefing(TestContext context) {
+        var weeds = Registries.BLOCK.getOrEmpty(new Identifier("immersive_weathering", "weeds"));
+        if (weeds.isEmpty()) {
+            context.assertTrue(!Boolean.getBoolean("town.test.mca"), "Installed weeds missing");
+            context.complete();
+            return;
+        }
+        var world = context.getWorld();
+        var soil = context.getAbsolutePos(new BlockPos(2, 2, 2));
+        var worker = UUID.randomUUID();
+        String prefix = "fixture_standalone_weeding_" + worker + "_";
+        long phase = Math.floorDiv(world.getTime(), 200L);
+        String townId = java.util.stream.IntStream.range(0, 10).mapToObj(i -> prefix + i)
+                .filter(id -> Math.floorMod(phase + id.hashCode(), 6L) == 0L).findFirst().orElseThrow();
+        var town = new com.example.mcatowns.town.TownContext(townId, soil, soil, "player_created", false);
+        var data = TownSavedData.create();
+        data.setProgressionCapacities(4, 0);
+        context.assertTrue(data.addResident(worker), "Fixture worker");
+        var farm = new RegisteredTownBuilding(UUID.randomUUID(), "farm", 1, soil, soil, soil,
+                BuildingStatus.ACTIVE, 0, List.of(worker), 0, 12);
+        context.assertTrue(data.registerBuilding(farm), "Fixture farm");
+        data.setBuildingFootprint(farm.id(), List.of(soil));
+        var rule = world.getGameRules().get(net.minecraft.world.GameRules.DO_MOB_GRIEFING);
+        boolean previous = rule.get();
+        try {
+            context.setBlockState(new BlockPos(2, 2, 2), Blocks.FARMLAND);
+            context.setBlockState(new BlockPos(3, 2, 2), Blocks.FARMLAND);
+            world.setBlockState(soil.up(), weeds.get().getDefaultState());
+            world.setBlockState(soil.east().up(), weeds.get().getDefaultState());
+            context.assertTrue(!com.example.mcatowns.integration.FarmWeedMaintenanceService.usesPhysicalCozyWeeding(),
+                    "Standalone fixture must retain fallback");
+            rule.set(false, world.getServer());
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.maintainLoadedFarms(world, town, data);
+            context.assertTrue(world.getBlockState(soil.up()).isOf(weeds.get()), "Mob griefing disabled must protect weeds");
+            rule.set(true, world.getServer());
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.maintainLoadedFarms(world, town, data);
+            context.assertTrue(world.getBlockState(soil.up()).isAir(), "Standalone fallback must maintain staffed field");
+            context.assertTrue(world.getBlockState(soil.east().up()).isOf(weeds.get()), "Unregistered neighbouring soil must be untouched");
+            System.out.println("TOWN_STANDALONE_WEED_OK");
+        } finally {
+            rule.set(previous, world.getServer());
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.removeTown(world, townId);
+        }
         context.complete();
     }
 
