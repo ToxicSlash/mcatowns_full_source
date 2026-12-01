@@ -45,6 +45,24 @@ public final class UnloadedActivityCompat {
     private static long compatibilityProbeCallbacks;
     private static long compatibilityProbeAttempts;
 
+    // Opt-in, target-specific instrumentation for the isolated connected fixture.
+    // The normal runtime never activates this watch.
+    private static boolean naturalProbeWatching;
+    private static long naturalProbeChunk;
+    private static long naturalProbeCallbacks;
+    private static long naturalProbeElapsed;
+    private static long naturalProbeAttempts;
+
+    public static void watchNaturalProbeChunk(ChunkPos chunk) {
+        if (System.getProperty("town.test.connected") == null) throw new IllegalStateException("Test fixture only");
+        naturalProbeChunk = chunk.toLong();
+        naturalProbeCallbacks = naturalProbeElapsed = naturalProbeAttempts = 0;
+        naturalProbeWatching = true;
+    }
+    public static long naturalProbeCallbacks() { return naturalProbeCallbacks; }
+    public static long naturalProbeElapsed() { return naturalProbeElapsed; }
+    public static long naturalProbeAttempts() { return naturalProbeAttempts; }
+
     public static long compatibilityProbeCallbacks() { return compatibilityProbeCallbacks; }
     public static long compatibilityProbeAttempts() { return compatibilityProbeAttempts; }
 
@@ -71,6 +89,12 @@ public final class UnloadedActivityCompat {
         if (Boolean.getBoolean("town.test.mca")) {
             compatibilityProbeCallbacks++;
             compatibilityProbeAttempts += attempts;
+        }
+
+        if (naturalProbeWatching && chunk.getPos().toLong() == naturalProbeChunk && elapsedTicks >= 300) {
+            naturalProbeCallbacks++;
+            naturalProbeElapsed = elapsedTicks;
+            naturalProbeAttempts += attempts;
         }
 
         List<FarmArea> maintainedFarms = FarmWeedMaintenanceService.staffedFarmsForChunk(world, chunk.getPos());

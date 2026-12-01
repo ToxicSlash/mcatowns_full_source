@@ -25,6 +25,13 @@ public final class TownConnectedServerProbe implements ModInitializer {
     private static final BlockPos FARM = BASE.add(8, 0, 0);
     private static final BlockPos CAMPFIRE = BASE.add(0, 0, 14);
     private static final BlockPos HOUSE = BASE.add(-15, 0, 0);
+    // Far beyond the spawn tickets and the connected fixture's simulation distance.
+    private static final BlockPos UA_FARM = new BlockPos(2049, 100, 2049);
+    private static final String UA_TOWN = "ci_natural_ua_farm";
+    private static final java.util.UUID UA_FARM_ID = java.util.UUID.fromString("2b4bac44-aaf6-4b4c-a7f2-3711da7ec931");
+    private long uaUnloadedAt = -1;
+    private long uaCaughtUpAt = -1;
+    private int uaPreviousRandomTicks;
     private Path shared;
     private String phase = "";
     private int age;
@@ -233,6 +240,10 @@ public final class TownConnectedServerProbe implements ModInitializer {
         var registry = PlayerTownRegistry.get(world);
         var town = registry.getTownById(foundedTownId).orElseThrow(() -> new IllegalStateException("Visitor removed town"));
         var data = TownSavedData.get(world, foundedTownId);
+        if (phase.startsWith("visitor_ua_")) {
+            naturalUaPhase(visitor);
+            return;
+        }
         if (phase.equals("owner_complete")) {
             visitor.changeGameMode(GameMode.SURVIVAL);
             require(!visitor.hasPermissionLevel(2) && !registry.isOwner(foundedTownId, visitor), "Visitor must not be privileged");
@@ -270,10 +281,96 @@ public final class TownConnectedServerProbe implements ModInitializer {
             case "visitor_register" -> advance("visitor_remove_building");
             case "visitor_remove_building" -> {
                 System.out.println("TOWN_CONNECTED_VISITOR_OK");
-                advance("complete");
+                require(com.example.mcatowns.integration.UnloadedActivityCompat.isChunkSimulationEnabled(),
+                        "Natural UA probe requires enabled installed chunk simulation");
+                uaPreviousRandomTicks = world.getGameRules().getInt(GameRules.RANDOM_TICK_SPEED);
+                world.getGameRules().get(GameRules.RANDOM_TICK_SPEED).set(3, world.getServer());
+                visitor.changeGameMode(GameMode.CREATIVE);
+                visitor.getAbilities().flying = true;
+                visitor.sendAbilitiesUpdate();
+                visitor.teleport(world, UA_FARM.getX() + .5, UA_FARM.getY() + 2, UA_FARM.getZ() + .5, 0, 0);
+                advance("visitor_ua_seed");
             }
             default -> throw new IllegalStateException("Unexpected visitor phase " + phase);
         }
+    }
+
+    /** Exercise installed UA's own chunk ticking path, without calling TimeMachine or changing world time. */
+    private void naturalUaPhase(ServerPlayerEntity visitor) throws Exception {
+        var world = visitor.getServerWorld();
+        var chunk = new net.minecraft.util.math.ChunkPos(UA_FARM);
+        if (phase.equals("visitor_ua_seed")) {
+            if (!world.isChunkLoaded(UA_FARM) || age < 80) return;
+            var data = TownSavedData.get(world, UA_TOWN);
+            require(data.getRegisteredBuildings().isEmpty(), "Natural UA fixture must be fresh");
+            var worker = java.util.UUID.randomUUID();
+            data.setProgressionCapacities(4, 0);
+            require(data.addResident(worker), "Register natural UA worker");
+            var tiles = new java.util.ArrayList<BlockPos>();
+            for (int x = 0; x < 6; x++) for (int z = 0; z < 3; z++) {
+                BlockPos soil = UA_FARM.add(x, 0, z);
+                world.setBlockState(soil.down(), Blocks.DIRT.getDefaultState());
+                world.setBlockState(soil, Blocks.FARMLAND.getDefaultState().with(FarmlandBlock.MOISTURE, 7));
+                world.setBlockState(soil.up(), Blocks.WHEAT.getDefaultState());
+                tiles.add(soil);
+            }
+            world.setBlockState(UA_FARM.add(2, -1, -1), Blocks.DIRT.getDefaultState());
+            world.setBlockState(UA_FARM.add(2, 0, -1), Blocks.WATER.getDefaultState());
+            require(data.registerBuilding(new RegisteredTownBuilding(UA_FARM_ID, "farm", 1, UA_FARM,
+                    UA_FARM, UA_FARM.add(5, 1, 2), BuildingStatus.ACTIVE, 50, java.util.List.of(worker), 0, 18)),
+                    "Register natural UA field");
+            data.setBuildingFootprint(UA_FARM_ID, tiles);
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(world,
+                    new TownContext(UA_TOWN, UA_FARM, UA_FARM, "player_created", false), data);
+            require(com.example.mcatowns.integration.FarmWeedMaintenanceService.staffedFarmsForChunk(world, chunk)
+                    .stream().anyMatch(area -> area.containsSoil(UA_FARM)), "Missing natural UA staffed cache");
+            // Remain in the field for ordinary simulation ticks before departing.
+            advance("visitor_ua_depart");
+        } else if (phase.equals("visitor_ua_depart")) {
+            if (age < 100) return;
+            require(world.isChunkLoaded(UA_FARM), "Farm unloaded while player present");
+            com.example.mcatowns.integration.UnloadedActivityCompat.watchNaturalProbeChunk(chunk);
+            visitor.teleport(world, BASE.getX() + .5, BASE.getY() + 2, BASE.getZ() + .5, 0, 0);
+            advance("visitor_ua_away");
+        } else if (phase.equals("visitor_ua_away")) {
+            if (world.isChunkLoaded(UA_FARM)) {
+                require(uaUnloadedAt < 0, "Farm unexpectedly reloaded while player away");
+                return;
+            }
+            if (uaUnloadedAt < 0) {
+                uaUnloadedAt = world.getTime();
+                System.out.println("TOWN_UA_NATURAL_UNLOADED " + chunk);
+            }
+            require(com.example.mcatowns.integration.UnloadedActivityCompat.naturalProbeCallbacks() == 0,
+                    "UA callback occurred for unloaded farm before player returned");
+            if (world.getTime() - uaUnloadedAt < 600) return;
+            var data = TownSavedData.get(world, UA_TOWN);
+            var farm = data.getRegisteredBuildings().get(0);
+            require(TownBuildingService.mapFootprint(world, data, farm).size() == 18 && !world.isChunkLoaded(UA_FARM),
+                    "Offline footprint lookup loaded or lost natural UA field");
+            visitor.teleport(world, UA_FARM.getX() + .5, UA_FARM.getY() + 2, UA_FARM.getZ() + .5, 0, 0);
+            advance("visitor_ua_return");
+        } else if (phase.equals("visitor_ua_return")) {
+            if (!world.isChunkLoaded(UA_FARM)) return;
+            long calls = com.example.mcatowns.integration.UnloadedActivityCompat.naturalProbeCallbacks();
+            if (calls == 0) return;
+            require(calls == 1, "Historical UA callback repeated for returned farm: " + calls);
+            if (uaCaughtUpAt < 0) uaCaughtUpAt = world.getTime();
+            if (world.getTime() - uaCaughtUpAt < 60) return;
+            long elapsed = com.example.mcatowns.integration.UnloadedActivityCompat.naturalProbeElapsed();
+            long attempts = com.example.mcatowns.integration.UnloadedActivityCompat.naturalProbeAttempts();
+            require(elapsed >= 600 && attempts > 0 && attempts <= 256,
+                    "Natural UA elapsed/bounded work wrong: " + elapsed + " / " + attempts);
+            var data = TownSavedData.get(world, UA_TOWN);
+            require(data.getBuildingFootprint(UA_FARM_ID).size() == 18
+                    && com.example.mcatowns.integration.FarmWeedMaintenanceService.staffedFarmsForChunk(world, chunk)
+                    .stream().anyMatch(area -> area.containsSoil(UA_FARM) && !area.containsSoil(UA_FARM.south(3))),
+                    "Natural reload lost exact staffed footprint");
+            System.out.println("TOWN_UA_NATURAL_RETURN_OK callbacks=" + calls + " elapsed=" + elapsed + " attempts=" + attempts);
+            world.getGameRules().get(GameRules.RANDOM_TICK_SPEED).set(uaPreviousRandomTicks, world.getServer());
+            com.example.mcatowns.integration.FarmWeedMaintenanceService.removeTown(world, UA_TOWN);
+            advance("complete");
+        } else throw new IllegalStateException("Unexpected natural UA phase " + phase);
     }
 
     private static void buildHouse(net.minecraft.server.world.ServerWorld world) {

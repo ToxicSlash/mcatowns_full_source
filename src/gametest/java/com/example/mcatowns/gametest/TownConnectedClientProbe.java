@@ -52,6 +52,10 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                         case "visitor_inspect" -> ModNetworking.sendInspectTownBuilding("farm");
                         case "visitor_register" -> ModNetworking.sendRegisterTownBuilding("farm");
                         case "visitor_remove_building" -> ModNetworking.sendRemoveTownBuilding();
+                        case "visitor_ua_seed", "visitor_ua_depart", "visitor_ua_away", "visitor_ua_return" -> {
+                            // Real movement and chunk ticking are driven by the server fixture.
+                            // No client packet or manual catch-up is sent.
+                        }
                         case "owner_complete", "complete" -> {
                             done = true;
                             client.scheduleStop();

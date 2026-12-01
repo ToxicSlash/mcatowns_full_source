@@ -126,6 +126,9 @@ def connected_probe(root, mods, binary, project):
             for marker in ("FOUND_DENIED", "FOUNDED", "MCA_BOUND", "INFRASTRUCTURE_DENIED", "CAMPFIRE", "REGISTER", "DUPLICATE", "NATIVE_HOUSE", "RESIDENCE", "DUPLICATE_HOME", "SERVER", "VISITOR"):
                 if "TOWN_CONNECTED_" + marker + "_OK" not in server_text:
                     raise RuntimeError("Missing connected server marker: " + marker)
+            for marker in ("TOWN_UA_NATURAL_UNLOADED", "TOWN_UA_NATURAL_RETURN_OK"):
+                if marker not in server_text:
+                    raise RuntimeError("Missing natural Unloaded Activity proof: " + marker)
             if "TOWN_BLUEPRINT_PACKET compact=true" not in server_text:
                 raise RuntimeError("Compact blueprint channel not negotiated in live client")
             if "TOWN_TICK_PROFILE towns=" not in server_text:
