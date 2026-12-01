@@ -22,23 +22,21 @@ public final class VillagerRecruitmentService {
     }
 
     public static void open(ServerPlayerEntity player, VillagerEntity villager) {
+        if (!canInteract(player, villager)) return;
         TownContext town = PlayerTownRegistry.get(player.getServerWorld()).getOwnedTown(player.getUuid()).orElse(null);
         if (town == null) return;
         TownSavedData data = TownSavedData.get(player.getServerWorld(), town.townId());
-        SpecialistType specialist = TownSpecialistRegistry.get(player.getServerWorld()).get(villager.getUuid()).orElse(null);
-        boolean employed = data.getSpecialists().containsKey(villager.getUuid());
-        boolean introduced = specialist == null || QuestIntegration.introductionsComplete(player, villager.getUuid());
+        UUID id = villager.getUuid();
+        boolean employed = data.getResidents().contains(id);
+        SpecialistType specialist = employed ? SpecialistType.fromId(data.getSpecialists().get(id))
+                : TownSpecialistRegistry.get(player.getServerWorld()).get(id).orElse(null);
+        boolean introduced = employed || specialist == null || QuestIntegration.introductionsComplete(player, id);
         int hearts = MCAIntegration.getHearts(player, villager);
         int cost = specialist == null ? MCATownsConfig.get().residentRecruitmentCost
                 : MCATownsConfig.get().specialistRecruitmentCost;
-        boolean canInvite = !data.getResidents().contains(villager.getUuid())
-                && data.getResidents().size() < data.getPopulationCapacity()
-                && hearts >= MCATownsConfig.get().residentFriendshipHearts
-                && introduced
-                && (specialist == null || data.hasBuilding(specialist.workplace())
-                && (data.getTownRank() != TownRank.UNRANKED || specialist == SpecialistType.ARCHITECT)
-                && data.getSpecialists().size() < data.getTownRank().maxSpecialists()
-                && !data.getSpecialists().containsValue(specialist.id()));
+        boolean canInvite = canRecruit(data, id, specialist, hearts, introduced)
+                && recruitmentLocationReady(player, town)
+                && (player.getAbilities().creativeMode || InventoryHelper.count(player.getInventory(), currencyItem()) >= cost);
         List<VillagerTownView.ResearchOption> research = employed && specialist != null
                 ? TownResearchDefinition.forSpecialist(specialist).stream().map(definition -> {
                     TownBuildingDefinition building = TownBuildingDefinition.get(definition.buildingId());
@@ -52,7 +50,7 @@ public final class VillagerRecruitmentService {
 
     public static void recruit(ServerPlayerEntity player, UUID villagerId) {
         Entity entity = player.getServerWorld().getEntity(villagerId);
-        if (!(entity instanceof VillagerEntity villager) || player.squaredDistanceTo(villager) > 36.0) return;
+        if (!(entity instanceof VillagerEntity villager) || !canInteract(player, villager)) return;
         TownContext town = PlayerTownRegistry.get(player.getServerWorld()).getOwnedTown(player.getUuid()).orElse(null);
         if (town == null) return;
         TownSavedData data = TownSavedData.get(player.getServerWorld(), town.townId());
@@ -61,13 +59,8 @@ public final class VillagerRecruitmentService {
         int cost = specialist == null ? MCATownsConfig.get().residentRecruitmentCost
                 : MCATownsConfig.get().specialistRecruitmentCost;
         Item currency = currencyItem();
-        boolean specialistReady = specialist == null || QuestIntegration.introductionsComplete(player, villagerId)
-                && data.hasBuilding(specialist.workplace())
-                && (data.getTownRank() != TownRank.UNRANKED || specialist == SpecialistType.ARCHITECT)
-                && data.getSpecialists().size() < data.getTownRank().maxSpecialists()
-                && !data.getSpecialists().containsValue(specialist.id());
-        if (data.getResidents().contains(villagerId) || data.getResidents().size() >= data.getPopulationCapacity()
-                || hearts < MCATownsConfig.get().residentFriendshipHearts || !specialistReady
+        boolean introduced = specialist == null || QuestIntegration.introductionsComplete(player, villagerId);
+        if (!canRecruit(data, villagerId, specialist, hearts, introduced) || !recruitmentLocationReady(player, town)
                 || !player.getAbilities().creativeMode && InventoryHelper.count(player.getInventory(), currency) < cost) {
             player.sendMessage(Text.translatable("text.mcatowns.recruitment_requirements_missing"), true);
             return;
@@ -80,7 +73,35 @@ public final class VillagerRecruitmentService {
         if (!added) return;
         if (!player.getAbilities().creativeMode) InventoryHelper.remove(player.getInventory(), currency, cost);
         data.setPopulation(data.getResidents().size());
+        TownWorkforceSystem.refresh(data);
+        com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(player.getServerWorld(), town, data);
         player.sendMessage(Text.translatable("text.mcatowns.villager_recruited", villager.getDisplayName()), false);
+    }
+
+    static boolean canInteract(ServerPlayerEntity player, VillagerEntity villager) {
+        return villager.isAlive() && !villager.isBaby() && villager.getWorld() == player.getWorld()
+                && player.squaredDistanceTo(villager) <= 36.0;
+    }
+
+    private static boolean recruitmentLocationReady(ServerPlayerEntity player, TownContext town) {
+        var world = player.getServerWorld();
+        var target = town.center().add(1, 1, 0);
+        return world.isChunkLoaded(target) && !world.isOutOfHeightLimit(target)
+                && world.getWorldBorder().contains(target);
+    }
+
+    static boolean hasUsableWorkplace(TownSavedData data, SpecialistType specialist) {
+        return specialist != null && data.getRegisteredBuildings().stream().anyMatch(building ->
+                specialist.workplace().equals(building.type())
+                && building.status() != BuildingStatus.NEEDS_INSPECTION
+                && building.status() != BuildingStatus.INFRASTRUCTURE_BLOCKED);
+    }
+
+    static boolean canRecruit(TownSavedData data, UUID id, SpecialistType specialist, int hearts, boolean introduced) {
+        return id != null && !data.getResidents().contains(id)
+                && data.getResidents().size() < data.getPopulationCapacity()
+                && hearts >= MCATownsConfig.get().residentFriendshipHearts && introduced
+                && (specialist == null || data.canAddSpecialist(id, specialist) && hasUsableWorkplace(data, specialist));
     }
 
     private static Item currencyItem() {

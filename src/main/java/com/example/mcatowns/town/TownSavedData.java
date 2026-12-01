@@ -695,11 +695,19 @@ public class TownSavedData extends PersistentState {
         return added;
     }
 
+    /** Capacity and identity checks shared by the recruitment UI and saved state mutation. */
+    public boolean canAddSpecialist(UUID id, SpecialistType type) {
+        return id != null && type != null && !specialists.containsKey(id)
+                && !residents.contains(id) && residents.size() < populationCapacity
+                && specialists.values().stream().noneMatch(value -> type == SpecialistType.fromId(value))
+                && (townRank != TownRank.UNRANKED || type == SpecialistType.ARCHITECT)
+                && specialists.size() < townRank.maxSpecialists();
+    }
+
     public boolean addSpecialist(UUID id, String type) {
-        if (id == null || type == null || type.isBlank() || specialists.containsValue(type)
-                || townRank == TownRank.UNRANKED && !"architect".equals(type)
-                || specialists.size() >= townRank.maxSpecialists()) return false;
-        specialists.put(id, type);
+        SpecialistType specialist = SpecialistType.fromId(type);
+        if (!canAddSpecialist(id, specialist)) return false;
+        specialists.put(id, specialist.id());
         specialistCount = specialists.size();
         residents.add(id);
         markDirty();

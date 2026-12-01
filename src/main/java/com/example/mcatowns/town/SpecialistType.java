@@ -16,6 +16,12 @@ public enum SpecialistType {
         this.workplace = workplace;
     }
 
+    public static SpecialistType fromId(String id) {
+        if (id == null || id.isBlank()) return null;
+        try { return valueOf(id.toUpperCase(Locale.ROOT)); }
+        catch (IllegalArgumentException ignored) { return null; }
+    }
+
     public String id() { return name().toLowerCase(Locale.ROOT); }
     public String displayName() { return displayName; }
     public String workplace() { return workplace; }

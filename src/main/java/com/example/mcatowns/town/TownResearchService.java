@@ -23,8 +23,14 @@ public final class TownResearchService {
         TownResearchDefinition research = TownResearchDefinition.get(researchId);
         if (town == null || research == null) return;
         TownSavedData data = TownSavedData.get(player.getServerWorld(), town.townId());
-        String assignedType = data.getSpecialists().get(specialistId);
-        if (!research.specialist().id().equals(assignedType) || data.isBuildingUnlocked(research.buildingId())) {
+        // The packet may outlive the screen. Revalidate the live NPC on the
+        // server instead of allowing arbitrary remote research by UUID.
+        var entity = player.getServerWorld().getEntity(specialistId);
+        if (!(entity instanceof net.minecraft.entity.passive.VillagerEntity villager)
+                || !VillagerRecruitmentService.canInteract(player, villager)) return;
+        if (!isResearchOwner(data, specialistId, research) || data.isBuildingUnlocked(research.buildingId())) return;
+        if (!VillagerRecruitmentService.hasUsableWorkplace(data, research.specialist())) {
+            player.sendMessage(Text.translatable("text.mcatowns.research_workplace_missing"), true);
             return;
         }
         String missingInfrastructure = research.infrastructureThresholds().entrySet().stream()
@@ -43,9 +49,14 @@ public final class TownResearchService {
         if (currency == null) currency = item("minecraft:emerald");
         Item essence = config.greatEssenceItemId.isBlank() ? null : item(config.greatEssenceItemId);
         int essenceCost = essence == null ? 0 : research.greatEssence();
-        if (!player.getAbilities().creativeMode && (InventoryHelper.count(player.getInventory(), ModItems.BLUEPRINT_SCRAP) < research.scraps()
-                || InventoryHelper.count(player.getInventory(), currency) < research.currency()
-                || essenceCost > 0 && InventoryHelper.count(player.getInventory(), essence) < essenceCost
+        // Configured currency/essence may share an item ID. Validate the
+        // combined amount before unlocking anything or consuming resources.
+        java.util.Map<Item, Integer> costs = new java.util.LinkedHashMap<>();
+        costs.merge(ModItems.BLUEPRINT_SCRAP, research.scraps(), Integer::sum);
+        costs.merge(currency, research.currency(), Integer::sum);
+        if (essenceCost > 0) costs.merge(essence, essenceCost, Integer::sum);
+        if (!player.getAbilities().creativeMode && (costs.entrySet().stream().anyMatch(entry ->
+                InventoryHelper.count(player.getInventory(), entry.getKey()) < entry.getValue())
                 || data.getTownTokens() < research.townTokens())) {
             player.sendMessage(Text.translatable("text.mcatowns.research_cost_missing"), true);
             return;
@@ -53,13 +64,17 @@ public final class TownResearchService {
 
         if (!data.unlockBuilding(research.buildingId())) return;
         if (!player.getAbilities().creativeMode) {
-            InventoryHelper.remove(player.getInventory(), ModItems.BLUEPRINT_SCRAP, research.scraps());
-            InventoryHelper.remove(player.getInventory(), currency, research.currency());
-            if (essenceCost > 0) InventoryHelper.remove(player.getInventory(), essence, essenceCost);
+            costs.forEach((item, count) -> InventoryHelper.remove(player.getInventory(), item, count));
             data.spendTownTokens(research.townTokens());
         }
         TownBuildingDefinition building = TownBuildingDefinition.get(research.buildingId());
         player.sendMessage(Text.translatable("text.mcatowns.research_complete", building.displayName()), false);
+        VillagerRecruitmentService.open(player, villager);
+    }
+
+    static boolean isResearchOwner(TownSavedData data, UUID id, TownResearchDefinition research) {
+        return id != null && research != null && data.getResidents().contains(id)
+                && research.specialist() == SpecialistType.fromId(data.getSpecialists().get(id));
     }
 
     private static Item item(String id) {

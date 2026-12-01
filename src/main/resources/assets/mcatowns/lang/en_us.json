@@ -100,6 +100,7 @@
   "text.mcatowns.town_upgraded": "The town has advanced to %s rank.",
   "text.mcatowns.rank_requirements_missing": "The next town rank requirements have not been met.",
   "text.mcatowns.need_town_tokens": "This upgrade requires %s Town Tokens.",
+  "text.mcatowns.research_workplace_missing": "This specialist needs a valid, unblocked workplace before providing research.",
   "text.mcatowns.research_cost_missing": "You do not have the materials, currency, or Town Tokens required for this research.",
   "text.mcatowns.research_complete": "%s research permanently unlocked.",
   "text.mcatowns.recruitment_requirements_missing": "Recruitment requires enough friendship, capacity, currency, and any specialist workplace or quest requirements.",
