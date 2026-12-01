@@ -160,6 +160,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
       - name: Locate installed Python
         id: locate_python
         run: |
@@ -214,7 +216,11 @@ jobs:
           if errorlevel 1 exit /b 1
           git -C "%COZY_SRC%" checkout --detach FETCH_HEAD
           if errorlevel 1 exit /b 1
-          call "%COZY_SRC%\gradlew.bat" -p "%COZY_SRC%" remapJar --no-daemon
+          git -C "%COZY_SRC%" rev-parse HEAD
+          if errorlevel 1 exit /b 1
+          call gradle --version
+          if errorlevel 1 exit /b 1
+          call gradle -p "%COZY_SRC%" remapJar --no-daemon --console=plain
           if errorlevel 1 exit /b 1
           echo TOWN_COZY_BUILD=%COZY_SRC%\build\libs>>"%GITHUB_ENV%"
       - uses: actions/setup-java@v4
