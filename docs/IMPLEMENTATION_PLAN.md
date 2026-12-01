@@ -234,7 +234,7 @@ Potential service direction:
 
 Exact costs/progression remain modular/TODO.
 
-Scholar's final role is unresolved. Artifact/knowledge identification that unlocks further specialist progress is a brainstorm idea only and must not be hard-coded yet.
+Scholar's core role is approved: research/knowledge unlocks further specialist progression and services. Exact artifacts, quests, thresholds and costs remain TODO; see approved cross-mod specification below.
 
 ## Adventurer's Guild
 
@@ -264,7 +264,7 @@ Barracks food/morale buffs remain brainstorm-only TODO.
 - interruption frequency and rescue timing;
 - Town Request generation rules/content expansion;
 - Bountiful Bounty Decree integration;
-- Scholar long-term role;
+- Scholar research tree, quest and cost details;
 - duplicate specialist rules;
 - final Adventurer's Guild progression;
 - final Barracks loadout/upgrade system;
@@ -275,3 +275,12 @@ Barracks food/morale buffs remain brainstorm-only TODO.
 - exact Prosperity effects on happiness/trades/services/Output;
 - military NPC hierarchy beyond standard Guard Villagers;
 - exact Wandering Caravan themed trade pools.
+
+## Approved cross-mod specialist progression — CMobs/SmitherZ
+User confirms ordinary wild villager specialists recruited via introductory quests, not custom specialist entity types or an independent CMobs NPC system. Preserve MCA Towns as sole authority for town recruitment/employment, specialist levels, homes/workplaces, quests, research, payment and service UI. Existing candidate registry inspects unemployed adult VillagerEntity; existing introductions quest uses six bread/two iron/return, then friendship/capacity/workplace/payment gates. Keep existing requirements until balance discussion; successful native home assignment still needs verification. Do not assume vanilla-only villagers can use MCA quest/home APIs: confirm actual ordinary villager/MCA compatibility and provide suitable adapter if needed. General population MCA; no central Research tab, no duplicate specialist types by default.
+- Architect: existing first-specialist building research/registration; unlock and upgrade individual specialist homes and workplaces, validate actual registered structures, usable accommodation and building tier. Do not silently conflate specialist level, home tier, workplace tier or town rank.
+- Blacksmith: owns socket installation/extraction, additional socket unlocks, repairs/reforging; services use CMobs/embedded SmitherZ equipment logic. Most eligible weapons start 1–2, selected legendary 3, usual max 5 incl. Tinkers (hard progression), explicit legendary support exceptions max 6. Keep existing socket NBT/items; no free upgrades, no automatic rarity-based bypass.
+- Jeweler: owns gem refinement/upgrading T1–5; preserve gem family and consume correct inputs atomically. No automatic tier upgrades via blacksmith or unrelated crafting bypass. Exact costs, quests, materials and provider compatibility TODO.
+- Scholar: approved role is research/knowledge to enable upgrading specialists and unlocking further service techniques; specialist-specific quests plus research gate advancement. Scholar does not directly install sockets/refine gems; Architect handles required home/workplace upgrades. Permanent town knowledge/blueprint unlocks distinct from individual specialist level; Prosperity non-spendable eligibility, Town Tokens/currency/materials can be costs; exact progression thresholds/quests/prices not yet chosen.
+- Direct NPC service GUI, simple enchantment-table-style list of available/locked services with input item(s), current/result preview, cost, required research/quest/specialist/building level, confirm; no new global Research tab. Reuse/generalize existing VillagerTownView / Architect research UI and existing server packet ownership, living adult proximity, workplace/role, cost validation. Ordinary villagers, not new entity types. Resident/specialist UI shows status but direct NPC interaction owns services.
+- Integration boundary: Towns service checks authoritative ownership, role, level, home/workplace, quest/research unlocks and costs before calling optional CMobs/SmitherZ service adapter; CMobs validates item and capacity/tier and returns transaction result. No hard dependency either direction; hide unavailable services cleanly. Atomic input/payment/result, prevent stale packets, repeat purchases, dupes and remote/visitor exploits. Unit and reduced connected fixture coverage before full pack. Coordinate repos on dev only. Military still paused; no full pack until ADADV Edits ready.
