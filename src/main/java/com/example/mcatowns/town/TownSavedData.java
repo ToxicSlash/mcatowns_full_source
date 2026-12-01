@@ -713,8 +713,8 @@ public class TownSavedData extends PersistentState {
             RegisteredTownBuilding building = entry.getValue();
             if (building.workers().contains(id)) {
                 List<UUID> workers = new ArrayList<>(building.workers());
-                workers.remove(id);
-                entry.setValue(building.withWorkers(workers, BuildingStatus.UNDERSTAFFED));
+                workers.removeIf(id::equals);
+                entry.setValue(TownWorkforceSystem.withStaffing(building, workers));
                 changed = true;
             }
         }
@@ -840,15 +840,20 @@ public class TownSavedData extends PersistentState {
 
     public boolean replaceBuilding(RegisteredTownBuilding building) {
         if (building == null) return false;
-        Long currentKey = registeredBuildings.entrySet().stream()
+        long targetKey = building.anchor().asLong();
+        RegisteredTownBuilding atAnchor = registeredBuildings.get(targetKey);
+        Long currentKey = atAnchor != null && atAnchor.id().equals(building.id()) ? Long.valueOf(targetKey)
+                : registeredBuildings.entrySet().stream()
                 .filter(entry -> entry.getValue().id().equals(building.id()))
                 .map(Map.Entry::getKey).findFirst().orElse(null);
         if (currentKey == null) return false;
         RegisteredTownBuilding current = registeredBuildings.get(currentKey);
         if (building.equals(current)) return true;
-        if (currentKey != building.anchor().asLong() && registeredBuildings.containsKey(building.anchor().asLong())) return false;
-        registeredBuildings.remove(currentKey);
-        registeredBuildings.put(building.anchor().asLong(), building);
+        if (currentKey != targetKey && registeredBuildings.containsKey(targetKey)) return false;
+        // Same-anchor updates must not reorder the LinkedHashMap: registration
+        // order determines deterministic auto-assignment and duplicate repair.
+        if (currentKey != targetKey) registeredBuildings.remove(currentKey);
+        registeredBuildings.put(targetKey, building);
         markDirty();
         return true;
     }

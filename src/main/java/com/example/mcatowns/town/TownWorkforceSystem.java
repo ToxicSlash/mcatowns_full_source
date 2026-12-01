@@ -29,11 +29,7 @@ public final class TownWorkforceSystem {
                     .limit(required)
                     .toList();
             assignedTotal += valid.size();
-            BuildingStatus status = building.status();
-            if (status != BuildingStatus.INFRASTRUCTURE_BLOCKED && status != BuildingStatus.NEEDS_INSPECTION) {
-                status = valid.size() >= required ? BuildingStatus.ACTIVE : BuildingStatus.UNDERSTAFFED;
-            }
-            data.replaceBuilding(building.withWorkers(valid, status));
+            data.replaceBuilding(withStaffing(building, valid));
         }
         int efficiency = requiredTotal <= 0 ? 100 : Math.min(100, assignedTotal * 100 / requiredTotal);
         data.setWorkforceAvailable(Math.max(0, data.getResidents().size() - assignedTownWide.size()));
@@ -56,7 +52,7 @@ public final class TownWorkforceSystem {
         if (target.workers().size() >= definition.workersRequired()) return AssignmentResult.BUILDING_FULL;
         List<UUID> workers = new ArrayList<>(target.workers());
         workers.add(residentId);
-        data.replaceBuilding(target.withWorkers(workers, BuildingStatus.ACTIVE));
+        data.replaceBuilding(withStaffing(target, workers));
         refresh(data);
         return AssignmentResult.ASSIGNED;
     }
@@ -86,7 +82,7 @@ public final class TownWorkforceSystem {
                     used.add(resident);
                 }
             }
-            data.replaceBuilding(building.withWorkers(workers, building.status()));
+            data.replaceBuilding(withStaffing(building, workers));
         }
         refresh(data);
     }
@@ -102,11 +98,23 @@ public final class TownWorkforceSystem {
         for (RegisteredTownBuilding building : data.getRegisteredBuildings()) {
             if (!building.workers().contains(residentId)) continue;
             List<UUID> workers = new ArrayList<>(building.workers());
-            workers.remove(residentId);
-            data.replaceBuilding(building.withWorkers(workers, BuildingStatus.UNDERSTAFFED));
+            workers.removeIf(residentId::equals);
+            data.replaceBuilding(withStaffing(building, workers));
             changed = true;
         }
         return changed;
+    }
+
+    /** Staffing never clears an independent physical/infrastructure restriction. */
+    static RegisteredTownBuilding withStaffing(RegisteredTownBuilding building, List<UUID> workers) {
+        BuildingStatus status = building.status();
+        TownBuildingDefinition definition = TownBuildingDefinition.get(building.type());
+        if (definition != null && status != BuildingStatus.INFRASTRUCTURE_BLOCKED
+                && status != BuildingStatus.NEEDS_INSPECTION) {
+            status = workers.size() >= definition.workersRequired()
+                    ? BuildingStatus.ACTIVE : BuildingStatus.UNDERSTAFFED;
+        }
+        return building.withWorkers(workers, status);
     }
 
     private static RegisteredTownBuilding findBuilding(TownSavedData data, UUID id) {

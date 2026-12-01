@@ -59,6 +59,58 @@ class TownWorkforceSystemTest {
         assertNull(TownWorkforceSystem.assignedBuilding(secondTown, secondResident));
     }
 
+    @Test
+    void staffingCannotClearPhysicalOrInfrastructureRestrictions() {
+        for (BuildingStatus restriction : List.of(BuildingStatus.INFRASTRUCTURE_BLOCKED, BuildingStatus.NEEDS_INSPECTION)) {
+            TownSavedData data = TownSavedData.create();
+            data.setProgressionCapacities(4, 0);
+            UUID worker = UUID.randomUUID();
+            data.addResident(worker);
+            var farm = building("farm", new BlockPos(1, 64, 1)).withStatus(restriction);
+            data.registerBuilding(farm);
+            assertEquals(TownWorkforceSystem.AssignmentResult.ASSIGNED,
+                    TownWorkforceSystem.assign(data, worker, farm.id()));
+            assertEquals(restriction, data.getRegisteredBuildings().get(0).status());
+            assertEquals(0, BuildingPerformance.outputPercent(data, data.getRegisteredBuildings().get(0)));
+            // Reassignment to the same workplace must also preserve the restriction.
+            TownWorkforceSystem.assign(data, worker, farm.id());
+            assertEquals(restriction, data.getRegisteredBuildings().get(0).status());
+            TownWorkforceSystem.unassign(data, worker);
+            assertEquals(restriction, data.getRegisteredBuildings().get(0).status());
+            TownWorkforceSystem.autoAssign(data);
+            assertEquals(restriction, data.getRegisteredBuildings().get(0).status());
+            assertEquals(List.of(worker), data.getRegisteredBuildings().get(0).workers());
+            data.removeResident(worker);
+            assertEquals(restriction, data.getRegisteredBuildings().get(0).status());
+            assertEquals(List.of(), data.getRegisteredBuildings().get(0).workers());
+        }
+    }
+
+    @Test
+    void sameAnchorUpdatesPreserveRegistrationOrderAndAutoAssignmentPriority() {
+        TownSavedData data = TownSavedData.create();
+        data.setProgressionCapacities(2, 0);
+        UUID resident = UUID.randomUUID();
+        data.addResident(resident);
+        var first = building("farm", new BlockPos(1, 64, 1));
+        var second = building("farm", new BlockPos(20, 64, 20));
+        data.registerBuilding(first);
+        data.registerBuilding(second);
+        data.replaceBuilding(first.withOutput(75));
+        assertEquals(List.of(first.id(), second.id()), data.getRegisteredBuildings().stream()
+                .map(RegisteredTownBuilding::id).toList());
+        TownWorkforceSystem.autoAssign(data);
+        assertEquals(first.id(), TownWorkforceSystem.assignedBuilding(data, resident).id());
+        assertEquals(List.of(first.id(), second.id()), data.getRegisteredBuildings().stream()
+                .map(RegisteredTownBuilding::id).toList());
+        // Unknown IDs and anchor collisions must not alter the existing records.
+        assertEquals(false, data.replaceBuilding(building("farm", first.anchor())));
+        assertEquals(false, data.replaceBuilding(new RegisteredTownBuilding(first.id(), first.type(), 1,
+                second.anchor(), second.anchor(), second.anchor(), BuildingStatus.ACTIVE, 50,
+                List.of(resident), 0, 12)));
+        assertEquals(first.id(), TownWorkforceSystem.assignedBuilding(data, resident).id());
+    }
+
     private static RegisteredTownBuilding building(String type, BlockPos pos) {
         return new RegisteredTownBuilding(UUID.randomUUID(), type, 1, pos, pos, pos,
                 BuildingStatus.ACTIVE, 50, List.of(), -1L, 12);
