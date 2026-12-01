@@ -37,7 +37,7 @@ public final class FarmWeedMaintenanceService {
     // Dimension identifiers repeat between integrated-server saves.
     // World identity keeps cached farms isolated across sessions.
     private static final Map<ServerWorld, Map<String, List<FarmArea>>> STAFFED_FARMS = new ConcurrentHashMap<>();
-    private static final Set<ServerWorld> BOOTSTRAPPED_PLAYER_TOWNS = ConcurrentHashMap.newKeySet();
+    private static final Set<ServerWorld> BOOTSTRAPPED_TOWNS = ConcurrentHashMap.newKeySet();
     private static final Map<ServerWorld, Map<java.util.UUID, WorkerFarm>> WORKER_FARMS = new ConcurrentHashMap<>();
     private static final Map<ServerWorld, Map<String, Set<java.util.UUID>>> TOWN_WORKERS = new ConcurrentHashMap<>();
 
@@ -47,7 +47,7 @@ public final class FarmWeedMaintenanceService {
      * Unassigned farmers retain native MCA behaviour. Assigned farm workers
      * may weed only exact saved soil tiles, not the bounding rectangle. */
     public static boolean canWorkerWeed(ServerWorld world, java.util.UUID workerId, BlockPos soil) {
-        bootstrapPlayerCreatedTowns(world);
+        bootstrapTowns(world);
         var workers = WORKER_FARMS.get(world);
         WorkerFarm assignment = workers == null ? null : workers.get(workerId);
         return assignment == null || assignment.soil().contains(soil);
@@ -104,7 +104,7 @@ public final class FarmWeedMaintenanceService {
 
     public static void clearWorld(ServerWorld world) {
         STAFFED_FARMS.remove(world);
-        BOOTSTRAPPED_PLAYER_TOWNS.remove(world);
+        BOOTSTRAPPED_TOWNS.remove(world);
         WORKER_FARMS.remove(world);
         TOWN_WORKERS.remove(world);
     }
@@ -132,7 +132,7 @@ public final class FarmWeedMaintenanceService {
     /** Returns only cached, already-known staffed farms intersecting this chunk. */
     public static List<FarmArea> staffedFarmsForChunk(ServerWorld world, ChunkPos chunkPos) {
         if (world == null || chunkPos == null) return List.of();
-        bootstrapPlayerCreatedTowns(world);
+        bootstrapTowns(world);
 
         Map<String, List<FarmArea>> byTown = STAFFED_FARMS.get(world);
         if (byTown == null || byTown.isEmpty()) return List.of();
@@ -185,11 +185,20 @@ public final class FarmWeedMaintenanceService {
         }
     }
 
-    private static void bootstrapPlayerCreatedTowns(ServerWorld world) {
-        if (!BOOTSTRAPPED_PLAYER_TOWNS.add(world)) return;
+    private static void bootstrapTowns(ServerWorld world) {
+        if (!BOOTSTRAPPED_TOWNS.add(world)) return;
         PlayerTownRegistry registry = PlayerTownRegistry.get(world);
         for (TownContext context : registry.getAllContexts()) {
             refreshTown(world, context, TownSavedData.get(world, context.townId()));
+        }
+        // Native MCA villages also persist farm assignments. Their first UA
+        // callback or farmer task can arrive before the periodic town tick.
+        // Use the same eligibility and alias rules as TownManager.getTickContexts.
+        // Do not load terrain or resurrect the saved state of a bound MCA alias.
+        for (TownContext context : MCAIntegration.getAllKnownTowns(world)) {
+            if (registry.getTownByMcaId(context.townId()).isEmpty()) {
+                refreshTown(world, context, TownSavedData.get(world, context.townId()));
+            }
         }
     }
 

@@ -385,8 +385,74 @@ public final class TownConnectedServerProbe implements ModInitializer {
             System.out.println("TOWN_UA_NATURAL_RETURN_OK callbacks=" + calls + " elapsed=" + elapsed + " attempts=" + attempts);
             world.getGameRules().get(GameRules.RANDOM_TICK_SPEED).set(uaPreviousRandomTicks, world.getServer());
             com.example.mcatowns.integration.FarmWeedMaintenanceService.removeTown(world, UA_TOWN);
+            verifyNativeVillageFarmBootstrap(world);
             advance("complete");
         } else throw new IllegalStateException("Unexpected natural UA phase " + phase);
+    }
+
+    /** Native MCA registration and saved farm scope, before any periodic cache refresh. */
+    private static void verifyNativeVillageFarmBootstrap(net.minecraft.server.world.ServerWorld world) {
+        BlockPos bell = UA_FARM.add(14, 0, 0);
+        require(world.isChunkLoaded(bell), "Native village fixture chunk must already be loaded");
+        world.setBlockState(bell.down(), Blocks.STONE.getDefaultState());
+        world.setBlockState(bell, Blocks.BELL.getDefaultState());
+        MCAIntegration.registerBuilding(world, bell);
+        for (int offset : new int[]{20, 28, 36}) {
+            BlockPos house = UA_FARM.add(offset, 0, 0);
+            require(world.isChunkLoaded(house) && world.isChunkLoaded(house.add(4, 0, 4)),
+                    "Native village house chunk must already be loaded");
+            for (int x = 0; x <= 4; x++) for (int z = 0; z <= 4; z++) {
+                world.setBlockState(house.add(x, -1, z), Blocks.STONE.getDefaultState());
+                world.setBlockState(house.add(x, 2, z), Blocks.OAK_PLANKS.getDefaultState());
+                if (x == 0 || x == 4 || z == 0 || z == 4) {
+                    world.setBlockState(house.add(x, 0, z), Blocks.STONE_BRICKS.getDefaultState());
+                    world.setBlockState(house.add(x, 1, z), Blocks.STONE_BRICKS.getDefaultState());
+                }
+            }
+            var door = Blocks.OAK_DOOR.getDefaultState()
+                    .with(net.minecraft.block.DoorBlock.FACING, net.minecraft.util.math.Direction.EAST);
+            BlockPos entry = house.add(0, 0, 2);
+            world.setBlockState(entry, door);
+            world.setBlockState(entry.up(), door.with(net.minecraft.block.DoorBlock.HALF,
+                    net.minecraft.block.enums.DoubleBlockHalf.UPPER));
+            var bed = Blocks.RED_BED.getDefaultState()
+                    .with(net.minecraft.block.BedBlock.FACING, net.minecraft.util.math.Direction.SOUTH);
+            world.setBlockState(house.add(1, 0, 1), bed);
+            world.setBlockState(house.add(1, 0, 2), bed.with(net.minecraft.block.BedBlock.PART,
+                    net.minecraft.block.enums.BedPart.HEAD));
+            var seed = house.add(2, 0, 2);
+            MCAIntegration.registerBuilding(world, seed);
+            require(MCAIntegration.getBuildingTypeAt(world, seed).isPresent(),
+                    "Native MCA did not register enclosed house at " + seed);
+        }
+        var nativeTown = MCAIntegration.findNearestTown(world, bell, 16).orElseThrow();
+        require(MCAIntegration.getAllKnownTowns(world).stream().anyMatch(t -> t.townId().equals(nativeTown.townId())),
+                "Native fixture must qualify as a mature MCA village");
+        require(PlayerTownRegistry.get(world).getTownByMcaId(nativeTown.townId()).isEmpty(),
+                "Fixture must be an independent native village");
+        var data = TownSavedData.get(world, nativeTown.townId());
+        var worker = java.util.UUID.randomUUID();
+        var id = java.util.UUID.randomUUID();
+        data.setProgressionCapacities(4, 0);
+        require(data.addResident(worker), "Native village resident");
+        require(data.registerBuilding(new RegisteredTownBuilding(id, "farm", 1, UA_FARM,
+                UA_FARM, UA_FARM.add(5, 1, 2), BuildingStatus.ACTIVE, 50, java.util.List.of(worker), 0, 18)),
+                "Native village farm");
+        var tiles = new java.util.ArrayList<BlockPos>();
+        for (int x = 0; x < 6; x++) for (int z = 0; z < 3; z++) tiles.add(UA_FARM.add(x, 0, z));
+        data.setBuildingFootprint(id, tiles);
+        // Mimic the empty runtime cache at startup. Do not call refreshTown:
+        // the first native worker query itself must discover saved assignments.
+        com.example.mcatowns.integration.FarmWeedMaintenanceService.clearWorld(world);
+        require(com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, worker, UA_FARM),
+                "Native village worker lost allowed farm soil");
+        require(!com.example.mcatowns.integration.FarmWeedMaintenanceService.canWorkerWeed(world, worker, UA_FARM.south(3)),
+                "Native worker cache bootstrap failed: neighbouring soil was allowed");
+        require(com.example.mcatowns.integration.FarmWeedMaintenanceService.staffedFarmsForChunk(world,
+                        new net.minecraft.util.math.ChunkPos(UA_FARM)).stream()
+                .anyMatch(area -> area.containsSoil(UA_FARM) && !area.containsSoil(UA_FARM.south(3))),
+                "Native farm missing from UA cache on first query");
+        System.out.println("TOWN_NATIVE_VILLAGE_FARM_BOOTSTRAP_OK " + nativeTown.townId());
     }
 
     // Test-only reflection against the pinned, previously verified Cozy revision.

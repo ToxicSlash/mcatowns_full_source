@@ -136,7 +136,8 @@ def connected_probe(root, mods, binary, project):
             for marker in ("FOUND_DENIED", "FOUNDED", "MCA_BOUND", "INFRASTRUCTURE_DENIED", "CAMPFIRE", "REGISTER", "DUPLICATE", "NATIVE_HOUSE", "RESIDENCE", "DUPLICATE_HOME", "SERVER", "VISITOR"):
                 if "TOWN_CONNECTED_" + marker + "_OK" not in server_text:
                     raise RuntimeError("Missing connected server marker: " + marker)
-            for marker in ("TOWN_UA_NATURAL_UNLOADED", "TOWN_UA_NATURAL_RETURN_OK"):
+            for marker in ("TOWN_UA_NATURAL_UNLOADED", "TOWN_UA_NATURAL_RETURN_OK",
+                           "TOWN_NATIVE_VILLAGE_FARM_BOOTSTRAP_OK"):
                 if marker not in server_text:
                     raise RuntimeError("Missing natural Unloaded Activity proof: " + marker)
             if paired and "TOWN_COZY_NATURAL_HISTORY_OK" not in server_text:
