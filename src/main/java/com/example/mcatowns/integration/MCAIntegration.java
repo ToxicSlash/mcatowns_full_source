@@ -84,17 +84,82 @@ public class MCAIntegration {
         }
     }
 
-    public static boolean recruitResident(ServerPlayerEntity player, Entity villager, BlockPos townCenter) {
+    public static boolean supportsRecruitment(Entity villager) {
+        if (!isMcaLoaded()) return false;
         try {
-            Object residency = invoke(villager, "getResidency", new Class<?>[0]);
-            invoke(residency, "leaveHome", new Class<?>[0]);
-            villager.requestTeleport(townCenter.getX() + 1.5, townCenter.getY() + 1.0, townCenter.getZ() + 0.5);
-            invoke(residency, "setHome", new Class<?>[]{ServerPlayerEntity.class}, player);
-            return true;
+            return resolveMcaClass("entity.VillagerEntityMCA").isInstance(villager)
+                    && Boolean.TRUE.equals(invoke(villager, "requiresHome", new Class<?>[0]));
+        } catch (Throwable ignored) { return false; }
+    }
+
+    public static boolean hasAvailableHome(ServerWorld world, BlockPos bed) {
+        return world.isChunkLoaded(bed) && world.getWorldBorder().contains(bed)
+                && world.getPointOfInterestStorage().getPositions(
+                        type -> type.matchesKey(net.minecraft.world.poi.PointOfInterestTypes.HOME),
+                        bed::equals, bed, 0, net.minecraft.world.poi.PointOfInterestStorage.OccupationStatus.HAS_SPACE)
+                .findAny().isPresent();
+    }
+
+    /** MCA's setHome(player) searches around the player, not the destination.
+     * Reserve the exact verified town bed and use the same native memories
+     * and seekHome path instead. No teleport or old ticket release on failure. */
+    @SuppressWarnings("unchecked")
+    public static boolean recruitResident(ServerPlayerEntity player,
+            net.minecraft.entity.passive.VillagerEntity villager, BlockPos bed, BlockPos landing) {
+        if (!supportsRecruitment(villager)) return false;
+        ServerWorld world = player.getServerWorld();
+        if (!hasAvailableHome(world, bed) || !world.isChunkLoaded(landing)) return false;
+        var poi = world.getPointOfInterestStorage();
+        var homeMemory = net.minecraft.entity.ai.brain.MemoryModuleType.HOME;
+        net.minecraft.entity.ai.brain.MemoryModuleType<Boolean> forced = null;
+        java.util.Optional<net.minecraft.util.math.GlobalPos> old = java.util.Optional.empty();
+        java.util.Optional<Boolean> oldForced = java.util.Optional.empty();
+        Object residency = null;
+        boolean reserved = false;
+        try {
+            residency = invoke(villager, "getResidency", new Class<?>[0]);
+            var key = new net.minecraft.util.Identifier("mca", "forced_home");
+            if (!Registries.MEMORY_MODULE_TYPE.containsId(key)) return false;
+            forced = (net.minecraft.entity.ai.brain.MemoryModuleType<Boolean>) Registries.MEMORY_MODULE_TYPE.get(key);
+            var brain = villager.getBrain();
+            old = brain.getOptionalMemory(homeMemory);
+            oldForced = brain.getOptionalMemory(forced);
+            var next = net.minecraft.util.math.GlobalPos.create(world.getRegistryKey(), bed);
+            if (old.filter(next::equals).isPresent()) return false;
+            reserved = poi.getPosition(type -> type.matchesKey(net.minecraft.world.poi.PointOfInterestTypes.HOME),
+                    (type, pos) -> pos.equals(bed), bed, 0).filter(bed::equals).isPresent();
+            if (!reserved) return false;
+            brain.remember(homeMemory, next);
+            brain.remember(forced, true);
+            if (!castOptional(invoke(residency, "getHome", new Class<?>[0])).filter(next::equals).isPresent()) {
+                throw new IllegalStateException("MCA did not retain assigned home");
+            }
+            invoke(residency, "seekHome", new Class<?>[0]);
         } catch (Throwable t) {
+            if (reserved) {
+                var brain = villager.getBrain();
+                if (old.isPresent()) brain.remember(homeMemory, old.get()); else brain.forget(homeMemory);
+                if (forced != null) {
+                    if (oldForced.isPresent()) brain.remember(forced, oldForced.get()); else brain.forget(forced);
+                }
+                poi.releaseTicket(bed);
+                if (residency != null) try { invoke(residency, "seekHome", new Class<?>[0]); }
+                catch (Throwable ignored) { }
+            }
             MCATowns.LOGGER.debug("Could not assign MCA residency for {}", villager.getUuid(), t);
             return false;
         }
+        // The new bed is secured and the native home memory is confirmed.
+        // Release a previous claim only now, never before the new assignment.
+        old.ifPresent(previous -> {
+            var oldWorld = world.getServer().getWorld(previous.getDimension());
+            if (oldWorld != null) {
+                try { oldWorld.getPointOfInterestStorage().releaseTicket(previous.getPos()); }
+                catch (RuntimeException ignored) { }
+            }
+        });
+        villager.requestTeleport(landing.getX() + .5, landing.getY(), landing.getZ() + .5);
+        return true;
     }
 
     public static void modifyResidentMoods(ServerWorld world, Set<UUID> residents, int amount) {

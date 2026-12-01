@@ -51,6 +51,11 @@ public final class TownConnectedServerProbe implements ModInitializer {
     private RegisteredTownBuilding researchStorehouse;
     private int researchTokens;
     private String previousEssenceItem;
+    private net.minecraft.entity.passive.VillagerEntity recruit;
+    private RegisteredTownBuilding recruitResidence;
+    private int previousFriendship;
+    private int previousSpecialistChance;
+    private int recruitmentCost;
 
     @Override public void onInitialize() {
         String path = System.getProperty("town.test.connected");
@@ -236,8 +241,10 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     foundedBuildings = data.getRegisteredBuildings().stream().map(RegisteredTownBuilding::id)
                             .collect(java.util.stream.Collectors.toSet());
                     System.out.println("TOWN_CONNECTED_SERVER_OK");
-                    prepareResearch(player, data);
-                    advance("research_remote");
+                    prepareRecruitment(player, data);
+                    advance("recruit_blocked");
+                } else if (phase.startsWith("recruit_")) {
+                    recruitmentPhase(player, data);
                 } else if (phase.startsWith("research_")) {
                     researchPhase(player, data);
                 }
@@ -324,6 +331,77 @@ public final class TownConnectedServerProbe implements ModInitializer {
                 advance("visitor_research");
             }
             default -> throw new IllegalStateException("Unexpected visitor phase " + phase);
+        }
+    }
+
+    private void prepareRecruitment(ServerPlayerEntity player, TownSavedData data) throws Exception {
+        var world = player.getServerWorld();
+        var config = com.example.mcatowns.config.MCATownsConfig.get();
+        previousFriendship = config.residentFriendshipHearts;
+        previousSpecialistChance = config.specialistChancePercent;
+        config.residentFriendshipHearts = 0; // isolate housing/payment, not friendship progression
+        config.specialistChancePercent = 0;
+        recruitmentCost = config.residentRecruitmentCost;
+        recruitResidence = data.getRegisteredBuildings().stream().filter(b -> b.type().equals("residence")).findFirst().orElseThrow();
+        require(data.replaceBuilding(recruitResidence.withStatus(BuildingStatus.NEEDS_INSPECTION)), "Block recruitment residence");
+        var entity = Registries.ENTITY_TYPE.get(new Identifier("mca", "male_villager")).create(world);
+        require(entity instanceof net.minecraft.entity.passive.VillagerEntity, "Missing real MCA recruit");
+        recruit = (net.minecraft.entity.passive.VillagerEntity) entity;
+        recruit.setBreedingAge(0);
+        recruit.setAiDisabled(true);
+        recruit.setInvulnerable(true);
+        recruit.setPersistent();
+        recruit.refreshPositionAndAngles(BASE.getX() + 2.5, BASE.getY(), BASE.getZ() + 2.5, 0, 0);
+        require(world.spawnEntity(recruit) && MCAIntegration.supportsRecruitment(recruit), "MCA recruit lacks residency support");
+        player.teleport(world, BASE.getX() + .5, BASE.getY(), BASE.getZ() + .5, 0, 0);
+        player.getInventory().setStack(2, new ItemStack(Items.EMERALD, recruitmentCost));
+        Files.writeString(shared.resolve("recruit-npc"), recruit.getUuid().toString());
+    }
+
+    private void recruitmentPhase(ServerPlayerEntity player, TownSavedData data) throws Exception {
+        var world = player.getServerWorld();
+        var id = recruit.getUuid();
+        var homeMemory = net.minecraft.entity.ai.brain.MemoryModuleType.HOME;
+        var bed = HOUSE.add(1, 0, 2);
+        switch (phase) {
+            case "recruit_blocked" -> {
+                require(!data.getResidents().contains(id)
+                        && InventoryHelper.count(player.getInventory(), Items.EMERALD) == recruitmentCost
+                        && recruit.getBrain().getOptionalMemory(homeMemory).isEmpty(),
+                        "Blocked residence allowed recruitment or consumed currency");
+                require(data.replaceBuilding(recruitResidence), "Restore registered residence");
+                require(MCAIntegration.hasAvailableHome(world, bed), "Registered bed is not available as native POI");
+                advance("recruit_buy");
+            }
+            case "recruit_buy" -> {
+                require(data.getResidents().contains(id) && !data.getSpecialists().containsKey(id)
+                        && InventoryHelper.count(player.getInventory(), Items.EMERALD) == 0,
+                        "Real resident recruitment did not commit once");
+                var home = recruit.getBrain().getOptionalMemory(homeMemory).orElseThrow();
+                require(home.getDimension().equals(world.getRegistryKey()) && home.getPos().equals(bed)
+                        && !MCAIntegration.hasAvailableHome(world, bed),
+                        "Recruitment did not reserve exact registered bed");
+                player.teleport(world, recruit.getX(), recruit.getY(), recruit.getZ(), 0, 0);
+                player.getInventory().setStack(2, new ItemStack(Items.EMERALD, recruitmentCost));
+                advance("recruit_repeat");
+            }
+            case "recruit_repeat" -> {
+                require(data.getResidents().contains(id) && data.getResidents().size() == 1
+                        && InventoryHelper.count(player.getInventory(), Items.EMERALD) == recruitmentCost,
+                        "Duplicate recruitment charged or duplicated resident");
+                // Remove fixture-only resident and return its native bed ticket before the research test.
+                recruit.releaseTicketFor(homeMemory);
+                recruit.getBrain().forget(homeMemory);
+                data.removeResident(id);
+                recruit.discard();
+                var config = com.example.mcatowns.config.MCATownsConfig.get();
+                config.residentFriendshipHearts = previousFriendship;
+                config.specialistChancePercent = previousSpecialistChance;
+                System.out.println("TOWN_CONNECTED_RECRUITMENT_OK");
+                prepareResearch(player, data);
+                advance("research_remote");
+            }
+            default -> throw new IllegalStateException("Unexpected recruitment phase " + phase);
         }
     }
 

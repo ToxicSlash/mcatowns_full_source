@@ -35,7 +35,9 @@ public final class VillagerRecruitmentService {
         int cost = specialist == null ? MCATownsConfig.get().residentRecruitmentCost
                 : MCATownsConfig.get().specialistRecruitmentCost;
         boolean canInvite = canRecruit(data, id, specialist, hearts, introduced)
-                && recruitmentLocationReady(player, town)
+                && MCAIntegration.supportsRecruitment(villager)
+                && !alreadyResidentElsewhere(player, town, id)
+                && findHome(player, data, villager) != null
                 && (player.getAbilities().creativeMode || InventoryHelper.count(player.getInventory(), currencyItem()) >= cost);
         List<VillagerTownView.ResearchOption> research = employed && specialist != null
                 ? TownResearchDefinition.forSpecialist(specialist).stream().map(definition -> {
@@ -60,12 +62,15 @@ public final class VillagerRecruitmentService {
                 : MCATownsConfig.get().specialistRecruitmentCost;
         Item currency = currencyItem();
         boolean introduced = specialist == null || QuestIntegration.introductionsComplete(player, villagerId);
-        if (!canRecruit(data, villagerId, specialist, hearts, introduced) || !recruitmentLocationReady(player, town)
+        if (!canRecruit(data, villagerId, specialist, hearts, introduced)
+                || !MCAIntegration.supportsRecruitment(villager)
+                || alreadyResidentElsewhere(player, town, villagerId)
                 || !player.getAbilities().creativeMode && InventoryHelper.count(player.getInventory(), currency) < cost) {
             player.sendMessage(Text.translatable("text.mcatowns.recruitment_requirements_missing"), true);
             return;
         }
-        if (!MCAIntegration.recruitResident(player, villager, town.center())) {
+        var home = findHome(player, data, villager);
+        if (home == null || !MCAIntegration.recruitResident(player, villager, home.bed(), home.landing())) {
             player.sendMessage(Text.translatable("text.mcatowns.recruitment_failed"), true);
             return;
         }
@@ -83,11 +88,42 @@ public final class VillagerRecruitmentService {
                 && player.squaredDistanceTo(villager) <= 36.0;
     }
 
-    private static boolean recruitmentLocationReady(ServerPlayerEntity player, TownContext town) {
+    private record RecruitmentHome(net.minecraft.util.math.BlockPos bed, net.minecraft.util.math.BlockPos landing) { }
+
+    private static boolean alreadyResidentElsewhere(ServerPlayerEntity player, TownContext own, UUID id) {
         var world = player.getServerWorld();
-        var target = town.center().add(1, 1, 0);
-        return world.isChunkLoaded(target) && !world.isOutOfHeightLimit(target)
-                && world.getWorldBorder().contains(target);
+        return TownManager.getTickContexts(world).stream().anyMatch(town -> !town.townId().equals(own.townId())
+                && TownSavedData.get(world, town.townId()).getResidents().contains(id));
+    }
+
+    /** Inspect only already loaded registered residences. Native bed tickets,
+     * rather than abstract population capacity alone, decide accommodation. */
+    private static RecruitmentHome findHome(ServerPlayerEntity player, TownSavedData data, VillagerEntity villager) {
+        var world = player.getServerWorld();
+        for (var building : data.getRegisteredBuildings()) {
+            if (!"residence".equals(building.type())
+                    || building.status() == BuildingStatus.NEEDS_INSPECTION
+                    || building.status() == BuildingStatus.INFRASTRUCTURE_BLOCKED
+                    || !TownBuildingService.buildingBoundsLoaded(world, building)) continue;
+            var footprint = TownBuildingService.residenceFootprint(world, building.anchor());
+            for (var bed : footprint) {
+                if (!world.isChunkLoaded(bed)) continue;
+                var state = world.getBlockState(bed);
+                if (!(state.getBlock() instanceof net.minecraft.block.BedBlock)
+                        || state.get(net.minecraft.block.BedBlock.PART) != net.minecraft.block.enums.BedPart.HEAD
+                        || !MCAIntegration.hasAvailableHome(world, bed)) continue;
+                for (var landing : footprint) {
+                    if (landing.getSquaredDistance(bed) > 16 || !world.isChunkLoaded(landing)
+                            || !world.getWorldBorder().contains(landing) || !world.getBlockState(landing).isAir()
+                            || !world.getBlockState(landing.up()).isAir()
+                            || !world.getBlockState(landing.down()).isSolidBlock(world, landing.down())) continue;
+                    var box = villager.getBoundingBox().offset(landing.getX() + .5 - villager.getX(),
+                            landing.getY() - villager.getY(), landing.getZ() + .5 - villager.getZ());
+                    if (world.isSpaceEmpty(villager, box)) return new RecruitmentHome(bed, landing);
+                }
+            }
+        }
+        return null;
     }
 
     static boolean hasUsableWorkplace(TownSavedData data, SpecialistType specialist) {

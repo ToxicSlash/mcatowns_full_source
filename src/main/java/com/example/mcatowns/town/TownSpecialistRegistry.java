@@ -52,7 +52,8 @@ public class TownSpecialistRegistry extends PersistentState {
     }
 
     public void inspect(Entity entity) {
-        if (!(entity instanceof VillagerEntity villager) || villager.isBaby()) return;
+        if (!(entity instanceof VillagerEntity villager) || villager.isBaby()
+                || !com.example.mcatowns.integration.MCAIntegration.supportsRecruitment(villager)) return;
         if (villager.getVillagerData().getProfession() != VillagerProfession.NONE) {
             remove(entity.getUuid());
             return;
