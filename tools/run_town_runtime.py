@@ -262,7 +262,10 @@ def main():
                         if phase_log.is_file():
                             print(phase_log.read_text(encoding="utf-8", errors="replace")[-12000:])
                 restart_text = (OUT / "restart-verify.log").read_text(encoding="utf-8", errors="replace")
-                for marker in ("TOWN_RESTART_UNLOADED_FOOTPRINT_OK", "TOWN_RESTART_UNLOADED_DERIVED_OK"):
+                if "TOWN_RESTART_NATIVE_CREATED_OK" not in (OUT / "restart-create.log").read_text(encoding="utf-8", errors="replace"):
+                    raise RuntimeError("Missing native village creation proof")
+                for marker in ("TOWN_RESTART_UNLOADED_FOOTPRINT_OK", "TOWN_RESTART_UNLOADED_DERIVED_OK",
+                               "TOWN_RESTART_NATIVE_SCOPE_OK"):
                     if marker not in restart_text:
                         raise RuntimeError("Missing restart proof: " + marker)
                 print("TOWN_PRODUCTION_RESTART_OK")

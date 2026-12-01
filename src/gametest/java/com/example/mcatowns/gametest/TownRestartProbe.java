@@ -16,6 +16,10 @@ public final class TownRestartProbe implements ModInitializer {
     private static final BlockPos REMOTE = new BlockPos(16002, 240, 16002);
     private static final UUID REMOTE_ID = UUID.fromString("c7159acf-3243-4b78-8b65-1de530779b12");
     private static final UUID FARM_ID = UUID.fromString("c7159acf-3243-4b78-8b65-1de530779b11");
+    // A second independent native village, well outside the spawn region.
+    private static final BlockPos NATIVE = new BlockPos(18001, 240, 18001);
+    private static final UUID NATIVE_ID = UUID.fromString("c7159acf-3243-4b78-8b65-1de530779b13");
+    private static final UUID NATIVE_WORKER = UUID.fromString("c7159acf-3243-4b78-8b65-1de530779b14");
     @Override public void onInitialize() {
         String phase = System.getProperty("town.test.restart", "");
         if (!phase.equals("create") && !phase.equals("verify")) return;
@@ -62,8 +66,37 @@ public final class TownRestartProbe implements ModInitializer {
                 if (remote.getRegisteredBuildings().get(0).status() != BuildingStatus.INFRASTRUCTURE_BLOCKED) {
                     throw new IllegalStateException("Missing community infrastructure should block the remote farm");
                 }
+                // Explicit generation is confined to the create launch. The verification
+                // launch must discover the persisted native village without loading it.
+                for (int cx = -1; cx <= 3; cx++) for (int cz = -1; cz <= 1; cz++) {
+                    world.getChunk(NATIVE.add(cx * 16, 0, cz * 16));
+                }
+                for (int x = 0; x < 6; x++) for (int z = 0; z < 3; z++) {
+                    BlockPos soil = NATIVE.add(x, 0, z);
+                    world.setBlockState(soil.down(), Blocks.DIRT.getDefaultState());
+                    world.setBlockState(soil, Blocks.FARMLAND.getDefaultState().with(FarmlandBlock.MOISTURE, 7));
+                    world.setBlockState(soil.up(), Blocks.WHEAT.getDefaultState());
+                }
+                var nativeTown = NativeVillageFarmFixture.create(world, NATIVE, NATIVE_ID, NATIVE_WORKER);
+                System.out.println("TOWN_RESTART_NATIVE_CREATED_OK " + nativeTown.townId());
                 System.out.println("TOWN_RESTART_CREATE_OK");
             } else {
+                if (world.isChunkLoaded(NATIVE)) throw new IllegalStateException("Native farm was already loaded at startup");
+                var nativeTown = com.example.mcatowns.integration.MCAIntegration.getAllKnownTowns(world).stream()
+                        .filter(ctx -> TownSavedData.get(world, ctx.townId()).getRegisteredBuildings().stream()
+                                .anyMatch(b -> b.id().equals(NATIVE_ID)))
+                        .findFirst().orElseThrow(() -> new IllegalStateException("Native MCA village or farm did not persist"));
+                var nativeData = TownSavedData.get(world, nativeTown.townId());
+                if (!nativeData.getResidents().contains(NATIVE_WORKER)
+                        || nativeData.getBuildingFootprint(NATIVE_ID).size() != 18
+                        || nativeData.getRegisteredBuildings().stream().noneMatch(b -> b.id().equals(NATIVE_ID)
+                                && b.workers().contains(NATIVE_WORKER) && b.status() == BuildingStatus.ACTIVE)) {
+                    throw new IllegalStateException("Native village worker assignment did not persist");
+                }
+                // No explicit cache clear or refresh on this genuinely new JVM.
+                NativeVillageFarmFixture.verifyScope(world, NATIVE, NATIVE_WORKER);
+                if (world.isChunkLoaded(NATIVE)) throw new IllegalStateException("Native bootstrap loaded remote farmland");
+                System.out.println("TOWN_RESTART_NATIVE_SCOPE_OK " + nativeTown.townId());
                 if (data.getRegisteredBuildings().size() != 1) throw new IllegalStateException("Missing saved farm");
                 var farm = data.getRegisteredBuildings().get(0);
                 var field = FarmFieldScanner.scan(world, SOIL.add(5, 0, 2));
