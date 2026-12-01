@@ -52,6 +52,22 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                         case "visitor_inspect" -> ModNetworking.sendInspectTownBuilding("farm");
                         case "visitor_register" -> ModNetworking.sendRegisterTownBuilding("farm");
                         case "visitor_remove_building" -> ModNetworking.sendRemoveTownBuilding();
+                        case "research_remote", "research_blocked", "research_cost", "research_buy" ->
+                                ModNetworking.sendResearch(java.util.UUID.fromString(Files.readString(shared.resolve("research-npc"))), "park");
+                        case "research_repeat" -> {
+                            if (!(client.currentScreen instanceof com.example.mcatowns.screen.VillagerTownScreen)) return;
+                            var field = com.example.mcatowns.screen.VillagerTownScreen.class.getDeclaredField("view");
+                            field.setAccessible(true);
+                            var view = (com.example.mcatowns.network.VillagerTownView) field.get(client.currentScreen);
+                            if (!view.employed() || !view.specialist().equals("Architect")
+                                    || view.research().stream().noneMatch(option -> option.id().equals("park") && option.unlocked())) {
+                                throw new IllegalStateException("Research screen did not refresh saved role and unlock");
+                            }
+                            ModNetworking.sendResearch(view.villagerId(), "park");
+                            System.out.println("TOWN_CONNECTED_RESEARCH_SCREEN_OK");
+                        }
+                        case "visitor_research" -> ModNetworking.sendResearch(
+                                java.util.UUID.fromString(Files.readString(shared.resolve("research-npc"))), "inn");
                         case "visitor_ua_seed", "visitor_ua_depart", "visitor_ua_away", "visitor_ua_return" -> {
                             // Real movement and chunk ticking are driven by the server fixture.
                             // No client packet or manual catch-up is sent.

@@ -133,7 +133,7 @@ def connected_probe(root, mods, binary, project):
             server_text = server_log.read_text(encoding="utf-8", errors="replace")
             if "TOWN_CONNECTED_VISITOR_MAP_OK" not in visitor_log.read_text(encoding="utf-8", errors="replace"):
                 raise RuntimeError("Visitor read-only UI proof missing")
-            for marker in ("FOUND_DENIED", "FOUNDED", "MCA_BOUND", "INFRASTRUCTURE_DENIED", "CAMPFIRE", "REGISTER", "DUPLICATE", "NATIVE_HOUSE", "RESIDENCE", "DUPLICATE_HOME", "SERVER", "VISITOR"):
+            for marker in ("FOUND_DENIED", "FOUNDED", "MCA_BOUND", "INFRASTRUCTURE_DENIED", "CAMPFIRE", "REGISTER", "DUPLICATE", "NATIVE_HOUSE", "RESIDENCE", "DUPLICATE_HOME", "SERVER", "VISITOR", "RESEARCH_OWNER", "RESEARCH_VISITOR"):
                 if "TOWN_CONNECTED_" + marker + "_OK" not in server_text:
                     raise RuntimeError("Missing connected server marker: " + marker)
             for marker in ("TOWN_UA_NATURAL_UNLOADED", "TOWN_UA_NATURAL_RETURN_OK",

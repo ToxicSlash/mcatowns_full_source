@@ -46,6 +46,11 @@ public final class TownConnectedServerProbe implements ModInitializer {
     private String foundedName;
     private int foundedTax;
     private java.util.Set<java.util.UUID> foundedBuildings;
+    private net.minecraft.entity.passive.VillagerEntity architect;
+    private RegisteredTownBuilding researchOffice;
+    private RegisteredTownBuilding researchStorehouse;
+    private int researchTokens;
+    private String previousEssenceItem;
 
     @Override public void onInitialize() {
         String path = System.getProperty("town.test.connected");
@@ -231,7 +236,10 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     foundedBuildings = data.getRegisteredBuildings().stream().map(RegisteredTownBuilding::id)
                             .collect(java.util.stream.Collectors.toSet());
                     System.out.println("TOWN_CONNECTED_SERVER_OK");
-                    advance("owner_complete");
+                    prepareResearch(player, data);
+                    advance("research_remote");
+                } else if (phase.startsWith("research_")) {
+                    researchPhase(player, data);
                 }
             } catch (Exception e) {
                 throw new IllegalStateException("Connected Towns probe failed at " + phase, e);
@@ -245,6 +253,22 @@ public final class TownConnectedServerProbe implements ModInitializer {
         var registry = PlayerTownRegistry.get(world);
         var town = registry.getTownById(foundedTownId).orElseThrow(() -> new IllegalStateException("Visitor removed town"));
         var data = TownSavedData.get(world, foundedTownId);
+        if (phase.equals("visitor_research")) {
+            if (!Files.exists(shared.resolve("ack-" + phase)) || ++acknowledged < 30) return;
+            require(!data.isBuildingUnlocked("inn") && data.getTownTokens() == researchTokens,
+                    "Visitor unlocked or charged owner research");
+            require(InventoryHelper.count(visitor.getInventory(), Items.EMERALD) == 16
+                    && InventoryHelper.count(visitor.getInventory(), ModItems.BLUEPRINT_SCRAP) == 10,
+                    "Unauthorized research consumed visitor materials");
+            require(data.unregisterBuilding(researchOffice.anchor())
+                    && data.unregisterBuilding(researchStorehouse.anchor()), "Remove temporary research fixtures");
+            data.removeResident(architect.getUuid());
+            architect.discard();
+            TownBuildingService.refreshDerivedValues(data);
+            System.out.println("TOWN_CONNECTED_RESEARCH_VISITOR_OK");
+            startNaturalUa(visitor);
+            return;
+        }
         if (phase.startsWith("visitor_ua_")) {
             naturalUaPhase(visitor);
             return;
@@ -286,18 +310,122 @@ public final class TownConnectedServerProbe implements ModInitializer {
             case "visitor_register" -> advance("visitor_remove_building");
             case "visitor_remove_building" -> {
                 System.out.println("TOWN_CONNECTED_VISITOR_OK");
-                require(com.example.mcatowns.integration.UnloadedActivityCompat.isChunkSimulationEnabled(),
-                        "Natural UA probe requires enabled installed chunk simulation");
-                uaPreviousRandomTicks = world.getGameRules().getInt(GameRules.RANDOM_TICK_SPEED);
-                world.getGameRules().get(GameRules.RANDOM_TICK_SPEED).set(3, world.getServer());
-                visitor.changeGameMode(GameMode.CREATIVE);
-                visitor.getAbilities().flying = true;
-                visitor.sendAbilitiesUpdate();
-                visitor.teleport(world, UA_FARM.getX() + .5, UA_FARM.getY() + 2, UA_FARM.getZ() + .5, 0, 0);
-                advance("visitor_ua_seed");
+                require(data.registerBuilding(researchOffice.withStatus(BuildingStatus.UNDERSTAFFED))
+                        && data.registerBuilding(researchStorehouse), "Restore research fixtures for visitor rejection");
+                researchTokens = data.getTownTokens();
+                require(!data.isBuildingUnlocked("inn") && researchTokens >= 5
+                        && data.getInfrastructureProvided(InfrastructureType.LOGISTICS) >= 2
+                        && data.getInfrastructureProvided(InfrastructureType.COMMUNITY) >= 4,
+                        "Visitor research fixture lacks prerequisite resources");
+                require(architect.isAlive() && data.getSpecialists().containsKey(architect.getUuid()),
+                        "Visitor research requires real employed architect");
+                visitor.teleport(world, BASE.getX() + .5, BASE.getY(), BASE.getZ() + .5, 0, 0);
+                require(visitor.squaredDistanceTo(architect) <= 36, "Visitor must be close to architect");
+                advance("visitor_research");
             }
             default -> throw new IllegalStateException("Unexpected visitor phase " + phase);
         }
+    }
+
+    private void prepareResearch(ServerPlayerEntity player, TownSavedData data) throws Exception {
+        var world = player.getServerWorld();
+        var config = com.example.mcatowns.config.MCATownsConfig.get();
+        require("minecraft:emerald".equals(config.currencyItemId), "Research fixture expects emerald currency");
+        previousEssenceItem = config.greatEssenceItemId;
+        // Deliberately overlap costs to exercise the combined payment check.
+        config.greatEssenceItemId = "minecraft:emerald";
+        var officePos = BASE.add(2, 0, 4);
+        var storePos = BASE.add(4, 0, 4);
+        researchOffice = new RegisteredTownBuilding(java.util.UUID.randomUUID(), "civic_office", 1,
+                officePos, officePos, officePos, BuildingStatus.UNDERSTAFFED, 0, java.util.List.of(), 0, 0);
+        researchStorehouse = new RegisteredTownBuilding(java.util.UUID.randomUUID(), "storehouse", 1,
+                storePos, storePos, storePos, BuildingStatus.UNDERSTAFFED, 0, java.util.List.of(), 0, 0);
+        require(data.registerBuilding(researchOffice) && data.registerBuilding(researchStorehouse),
+                "Register temporary research workplaces");
+        var type = Registries.ENTITY_TYPE.get(new Identifier("mca", "male_villager"));
+        var entity = type.create(world);
+        require(entity instanceof net.minecraft.entity.passive.VillagerEntity, "Installed MCA villager missing");
+        architect = (net.minecraft.entity.passive.VillagerEntity) entity;
+        architect.setBreedingAge(0);
+        architect.setAiDisabled(true);
+        architect.setInvulnerable(true);
+        architect.setPersistent();
+        architect.refreshPositionAndAngles(BASE.getX() + 12.5, BASE.getY(), BASE.getZ() + .5, 0, 0);
+        require(world.spawnEntity(architect), "Spawn real MCA architect");
+        require(data.addSpecialist(architect.getUuid(), "architect"), "Seed saved architect employment");
+        // Employment is seeded; this fixture tests service packets, not recruitment/home assignment.
+        Files.writeString(shared.resolve("research-npc"), architect.getUuid().toString());
+        player.teleport(world, BASE.getX() + .5, BASE.getY(), BASE.getZ() + .5, 0, 0);
+        player.getInventory().setStack(1, new ItemStack(ModItems.BLUEPRINT_SCRAP, 3));
+        player.getInventory().setStack(2, new ItemStack(Items.EMERALD, 11));
+        data.addTownTokens(20);
+        researchTokens = data.getTownTokens();
+        require(player.squaredDistanceTo(architect) > 36 && !data.isBuildingUnlocked("park"),
+                "Remote research fixture is not actually remote/locked");
+    }
+
+    private void assertResearchUnchanged(ServerPlayerEntity player, TownSavedData data, int emeralds) {
+        require(!data.isBuildingUnlocked("park") && data.getTownTokens() == researchTokens
+                && InventoryHelper.count(player.getInventory(), ModItems.BLUEPRINT_SCRAP) == 3
+                && InventoryHelper.count(player.getInventory(), Items.EMERALD) == emeralds,
+                "Rejected research changed unlock or payment at " + phase);
+    }
+
+    private void researchPhase(ServerPlayerEntity player, TownSavedData data) throws Exception {
+        var world = player.getServerWorld();
+        switch (phase) {
+            case "research_remote" -> {
+                assertResearchUnchanged(player, data, 11);
+                architect.refreshPositionAndAngles(BASE.getX() + 2.5, BASE.getY(), BASE.getZ() + .5, 0, 0);
+                require(player.squaredDistanceTo(architect) <= 36, "Architect not in interaction range");
+                data.replaceBuilding(researchOffice.withStatus(BuildingStatus.NEEDS_INSPECTION));
+                advance("research_blocked");
+            }
+            case "research_blocked" -> {
+                assertResearchUnchanged(player, data, 11);
+                data.replaceBuilding(researchOffice.withStatus(BuildingStatus.UNDERSTAFFED));
+                player.getInventory().setStack(2, new ItemStack(Items.EMERALD, 10));
+                advance("research_cost");
+            }
+            case "research_cost" -> {
+                assertResearchUnchanged(player, data, 10);
+                player.getInventory().setStack(2, new ItemStack(Items.EMERALD, 11));
+                advance("research_buy");
+            }
+            case "research_buy" -> {
+                require(data.isBuildingUnlocked("park") && data.getTownTokens() == researchTokens - 3
+                        && InventoryHelper.count(player.getInventory(), ModItems.BLUEPRINT_SCRAP) == 0
+                        && InventoryHelper.count(player.getInventory(), Items.EMERALD) == 0,
+                        "Research did not unlock or charge exact combined price");
+                advance("research_repeat");
+            }
+            case "research_repeat" -> {
+                require(data.isBuildingUnlocked("park") && data.getTownTokens() == researchTokens - 3
+                        && InventoryHelper.count(player.getInventory(), ModItems.BLUEPRINT_SCRAP) == 0
+                        && InventoryHelper.count(player.getInventory(), Items.EMERALD) == 0,
+                        "Repeat research charged or changed unlock");
+                com.example.mcatowns.config.MCATownsConfig.get().greatEssenceItemId = previousEssenceItem;
+                require(data.unregisterBuilding(researchOffice.anchor())
+                        && data.unregisterBuilding(researchStorehouse.anchor()), "Remove temporary workplaces before visitor map");
+                TownBuildingService.refreshDerivedValues(data);
+                System.out.println("TOWN_CONNECTED_RESEARCH_OWNER_OK");
+                advance("owner_complete");
+            }
+            default -> throw new IllegalStateException("Unexpected research phase " + phase);
+        }
+    }
+
+    private void startNaturalUa(ServerPlayerEntity visitor) throws Exception {
+        var world = visitor.getServerWorld();
+        require(com.example.mcatowns.integration.UnloadedActivityCompat.isChunkSimulationEnabled(),
+                "Natural UA probe requires enabled installed chunk simulation");
+        uaPreviousRandomTicks = world.getGameRules().getInt(GameRules.RANDOM_TICK_SPEED);
+        world.getGameRules().get(GameRules.RANDOM_TICK_SPEED).set(3, world.getServer());
+        visitor.changeGameMode(GameMode.CREATIVE);
+        visitor.getAbilities().flying = true;
+        visitor.sendAbilitiesUpdate();
+        visitor.teleport(world, UA_FARM.getX() + .5, UA_FARM.getY() + 2, UA_FARM.getZ() + .5, 0, 0);
+        advance("visitor_ua_seed");
     }
 
     /** Exercise installed UA's own chunk ticking path, without calling TimeMachine or changing world time. */
