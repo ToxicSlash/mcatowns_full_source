@@ -147,7 +147,7 @@ jobs:
   visual:
     needs: discover
     runs-on: [self-hosted, Windows, "${{ vars.ADADV_VISUAL_RUNNER_LABEL || 'visual-test' }}"]
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         shell: cmd
@@ -204,12 +204,25 @@ jobs:
         run: powershell.exe -NoProfile -NonInteractive -Command "if ((Get-Process -Id $PID).SessionId -eq 0 -or -not [Environment]::UserInteractive) { throw 'Visual runner must use an interactive desktop' }"
       - name: Compile and remap production mod and isolated test mod
         run: call gradlew.bat build remapTownProbe --no-daemon --console=plain
+      - name: Build pinned Cozy for natural farm reload
+        timeout-minutes: 10
+        run: |
+          set "COZY_SRC=%RUNNER_TEMP%\towncozy-%GITHUB_RUN_ID%-%GITHUB_RUN_ATTEMPT%"
+          git init "%COZY_SRC%"
+          if errorlevel 1 exit /b 1
+          git -C "%COZY_SRC%" fetch --depth=1 https://github.com/ToxicSlash/adadv-cozy-addons.git adf69b55bb4e8ab56d7707bda58297bfbf3828b8
+          if errorlevel 1 exit /b 1
+          git -C "%COZY_SRC%" checkout --detach FETCH_HEAD
+          if errorlevel 1 exit /b 1
+          call "%COZY_SRC%\gradlew.bat" -p "%COZY_SRC%" remapJar --no-daemon
+          if errorlevel 1 exit /b 1
+          echo TOWN_COZY_BUILD=%COZY_SRC%\build\libs>>"%GITHUB_ENV%"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
       - name: MCA production client and framebuffer probe
-        timeout-minutes: 15
+        timeout-minutes: 18
         run: '"%PYTHON_EXE%" tools/run_town_runtime.py client'
       - uses: actions/upload-artifact@v4
         if: always()

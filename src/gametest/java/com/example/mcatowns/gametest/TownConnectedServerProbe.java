@@ -29,6 +29,11 @@ public final class TownConnectedServerProbe implements ModInitializer {
     private static final BlockPos UA_FARM = new BlockPos(2049, 100, 2049);
     private static final String UA_TOWN = "ci_natural_ua_farm";
     private static final java.util.UUID UA_FARM_ID = java.util.UUID.fromString("2b4bac44-aaf6-4b4c-a7f2-3711da7ec931");
+    private static final BlockPos COZY_SOIL = UA_FARM.add(10, 0, 8);
+    private java.lang.reflect.Field cozyObserverField;
+    private Object cozyCare;
+    private long cozyExpiry;
+    private final java.util.List<Double> cozyObservedOdds = new java.util.ArrayList<>();
     private long uaUnloadedAt = -1;
     private long uaCaughtUpAt = -1;
     private int uaPreviousRandomTicks;
@@ -324,11 +329,21 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     new TownContext(UA_TOWN, UA_FARM, UA_FARM, "player_created", false), data);
             require(com.example.mcatowns.integration.FarmWeedMaintenanceService.staffedFarmsForChunk(world, chunk)
                     .stream().anyMatch(area -> area.containsSoil(UA_FARM)), "Missing natural UA staffed cache");
+            if (Boolean.getBoolean("town.test.pairedCozy")) {
+                require(com.example.mcatowns.integration.FarmWeedMaintenanceService.usesPhysicalCozyWeeding(),
+                        "Paired Cozy must negotiate native weed ownership");
+                world.setBlockState(COZY_SOIL.down(), Blocks.DIRT.getDefaultState());
+                world.setBlockState(COZY_SOIL, Blocks.FARMLAND.getDefaultState().with(FarmlandBlock.MOISTURE, 7));
+                world.setBlockState(COZY_SOIL.up(), Blocks.WHEAT.getDefaultState());
+                world.setBlockState(COZY_SOIL.north().down(), Blocks.DIRT.getDefaultState());
+                world.setBlockState(COZY_SOIL.north(), Blocks.WATER.getDefaultState());
+            }
             // Remain in the field for ordinary simulation ticks before departing.
             advance("visitor_ua_depart");
         } else if (phase.equals("visitor_ua_depart")) {
             if (age < 100) return;
             require(world.isChunkLoaded(UA_FARM), "Farm unloaded while player present");
+            if (Boolean.getBoolean("town.test.pairedCozy")) prepareCozyHistory(world);
             com.example.mcatowns.integration.UnloadedActivityCompat.watchNaturalProbeChunk(chunk);
             visitor.teleport(world, BASE.getX() + .5, BASE.getY() + 2, BASE.getZ() + .5, 0, 0);
             advance("visitor_ua_away");
@@ -366,11 +381,62 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     && com.example.mcatowns.integration.FarmWeedMaintenanceService.staffedFarmsForChunk(world, chunk)
                     .stream().anyMatch(area -> area.containsSoil(UA_FARM) && !area.containsSoil(UA_FARM.south(3))),
                     "Natural reload lost exact staffed footprint");
+            if (Boolean.getBoolean("town.test.pairedCozy")) verifyCozyHistory(world, elapsed);
             System.out.println("TOWN_UA_NATURAL_RETURN_OK callbacks=" + calls + " elapsed=" + elapsed + " attempts=" + attempts);
             world.getGameRules().get(GameRules.RANDOM_TICK_SPEED).set(uaPreviousRandomTicks, world.getServer());
             com.example.mcatowns.integration.FarmWeedMaintenanceService.removeTown(world, UA_TOWN);
             advance("complete");
         } else throw new IllegalStateException("Unexpected natural UA phase " + phase);
+    }
+
+    // Test-only reflection against the pinned, previously verified Cozy revision.
+    // Its existing odds observer sees the real UA invocation; we never invoke the simulator.
+    private static java.lang.reflect.Method cozyMethod(Class<?> type, String name, Class<?>... args)
+            throws ReflectiveOperationException {
+        var method = type.getDeclaredMethod(name, args);
+        method.setAccessible(true);
+        return method;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void prepareCozyHistory(net.minecraft.server.world.ServerWorld world) throws Exception {
+        require(world.getBlockState(COZY_SOIL).isOf(Blocks.FARMLAND)
+                && world.getBlockState(COZY_SOIL.up()).isOf(Blocks.WHEAT), "Cozy test crop missing");
+        // Reset only this disposable crop to avoid random maturity before the historical simulation.
+        world.setBlockState(COZY_SOIL.up(), Blocks.WHEAT.getDefaultState());
+        var type = Class.forName("dev.adadv.cozy.farming.SoilCare");
+        cozyCare = cozyMethod(type, "get", net.minecraft.server.world.ServerWorld.class).invoke(null, world);
+        long now = world.getTime();
+        cozyExpiry = now + 300;
+        var water = cozyMethod(type, "water", BlockPos.class, long.class, boolean.class);
+        for (int i = 0; i < 5; i++) water.invoke(cozyCare, COZY_SOIL, cozyExpiry - 1200L, true);
+        cozyMethod(type, "fertilize", BlockPos.class, long.class).invoke(cozyCare, COZY_SOIL, cozyExpiry - 24000L);
+        require(cozyLevel("irrigation", now) == 5 && cozyLevel("fertilizer", now) == 1,
+                "Could not prime Cozy history");
+        cozyObserverField = Class.forName("dev.adadv.cozy.farming.FarmingCatchUp").getDeclaredField("PROBE");
+        cozyObserverField.setAccessible(true);
+        ((ThreadLocal<java.util.function.DoubleConsumer>) cozyObserverField.get(null))
+                .set(cozyObservedOdds::add);
+    }
+
+    private int cozyLevel(String name, long now) throws Exception {
+        return (Integer) cozyMethod(cozyCare.getClass(), name, BlockPos.class, long.class)
+                .invoke(cozyCare, COZY_SOIL, now);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void verifyCozyHistory(net.minecraft.server.world.ServerWorld world, long elapsed) throws Exception {
+        ((ThreadLocal<java.util.function.DoubleConsumer>) cozyObserverField.get(null)).remove();
+        require(cozyLevel("irrigation", world.getTime()) == 4 && cozyLevel("fertilizer", world.getTime()) == 0,
+                "Cozy did not retain elapsed irrigation and fertiliser decay");
+        require(cozyObservedOdds.size() == 1, "Expected one native historical crop odds sample: " + cozyObservedOdds);
+        double odds = cozyObservedOdds.get(0);
+        // Single hydrated wheat has base factor four: both pre-decay bonuses give 1/6,
+        // while post-decay gives 1/7. Compare weighted range, independent of callback ordering.
+        require(odds > 1.0 / 7.0 && odds < 1.0 / 6.0,
+                "Native UA did not include both sides of the Cozy decay boundary: " + odds);
+        System.out.println("TOWN_COZY_NATURAL_HISTORY_OK samples=" + cozyObservedOdds.size()
+                + " odds=" + odds + " elapsed=" + elapsed);
     }
 
     private static void buildHouse(net.minecraft.server.world.ServerWorld world) {

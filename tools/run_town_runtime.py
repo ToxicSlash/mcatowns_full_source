@@ -61,11 +61,19 @@ def connected_probe(root, mods, binary, project):
         f"server-ip=127.0.0.1\nserver-port={port}\nonline-mode=false\nlevel-type=minecraft:flat\ngenerate-structures=false\nview-distance=3\nsimulation-distance=3\nspawn-protection=0\n")
     live = root / "live"
     live.mkdir()
+    paired = bool(os.environ.get("TOWN_COZY_BUILD"))
+    if paired:
+        for directory in (server_dir, live):
+            (directory / "config").mkdir(exist_ok=True)
+            (directory / "config" / "adadv-cozy-addons.json").write_text(
+                json.dumps({"farmingIntegrationEnabled": True, "fishingIntegrationEnabled": False,
+                            "duplicateSpawnControlEnabled": False, "wildlifeAuditEnabled": False}), encoding="utf-8")
     (live / "options.txt").write_text("version:3465\nonboardAccessibility:false\npauseOnLostFocus:false\n", encoding="utf-8")
     server_log = OUT / "connected-server.log"
     client_log = OUT / "connected-client.log"
     with server_log.open("w", encoding="utf-8") as output:
-        server = subprocess.Popen(["java", "-Xmx3G", "-Dtown.test.profile=true", "-Dtown.test.connected=" + str(shared),
+        server = subprocess.Popen(["java", "-Xmx3G", "-Dtown.test.profile=true",
+                                   "-Dtown.test.pairedCozy=" + str(paired).lower(), "-Dtown.test.connected=" + str(shared),
                                    "-jar", str(launcher), "nogui"], cwd=server_dir,
                                   stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT)
         try:
@@ -102,6 +110,8 @@ def connected_probe(root, mods, binary, project):
                 raise RuntimeError("Owner client did not complete before visitor")
             visitor_dir = root / "visitor"
             visitor_dir.mkdir()
+            if paired:
+                shutil.copytree(live / "config", visitor_dir / "config")
             (visitor_dir / "options.txt").write_text("version:3465\nonboardAccessibility:false\npauseOnLostFocus:false\n", encoding="utf-8")
             visitor_log = OUT / "connected-visitor.log"
             visitor_command = [str(binary), "-p", str(project), "--no-daemon", "--console=plain",
@@ -129,6 +139,8 @@ def connected_probe(root, mods, binary, project):
             for marker in ("TOWN_UA_NATURAL_UNLOADED", "TOWN_UA_NATURAL_RETURN_OK"):
                 if marker not in server_text:
                     raise RuntimeError("Missing natural Unloaded Activity proof: " + marker)
+            if paired and "TOWN_COZY_NATURAL_HISTORY_OK" not in server_text:
+                raise RuntimeError("Missing native Cozy historical growth odds proof")
             if "TOWN_BLUEPRINT_PACKET compact=true" not in server_text:
                 raise RuntimeError("Compact blueprint channel not negotiated in live client")
             if "TOWN_TICK_PROFILE towns=" not in server_text:
@@ -178,6 +190,13 @@ def main():
     elif "numismatics" not in manifest["roots"]:
         raise RuntimeError("Connected founding requires installed Numismatics")
     selected.extend(installed)
+    if mode == "client" and os.environ.get("TOWN_COZY_BUILD"):
+        cozy = [p for p in Path(os.environ["TOWN_COZY_BUILD"]).glob("*.jar")
+                if not p.name.endswith(("-dev.jar", "-sources.jar")) and metadata(p).get("id") == "adadv_cozy_addons"]
+        if len(cozy) != 1:
+            raise RuntimeError("Expected one pinned Cozy production jar")
+        selected = [p for p in selected if metadata(p).get("id") != "adadv_cozy_addons"] + cozy
+        print("TOWN_PAIRED_COZY", cozy[0].name, sha(cozy[0]))
     if mode == "server":
         game_test_jars = [p for p in (ROOT / "build/town-test-runtime").glob("*.jar")
                           if metadata(p).get("id") == "fabric-gametest-api-v1"]
