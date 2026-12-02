@@ -57,7 +57,7 @@ public final class TownResearchService {
         if (essenceCost > 0) costs.merge(essence, essenceCost, Integer::sum);
         if (!player.getAbilities().creativeMode && (costs.entrySet().stream().anyMatch(entry ->
                 InventoryHelper.count(player.getInventory(), entry.getKey()) < entry.getValue())
-                || data.getTownTokens() < research.townTokens())) {
+                || TownTokenService.count(player.getInventory(), data) < research.townTokens())) {
             player.sendMessage(Text.translatable("text.mcatowns.research_cost_missing"), true);
             return;
         }
@@ -65,7 +65,7 @@ public final class TownResearchService {
         if (!data.unlockBuilding(research.buildingId())) return;
         if (!player.getAbilities().creativeMode) {
             costs.forEach((item, count) -> InventoryHelper.remove(player.getInventory(), item, count));
-            data.spendTownTokens(research.townTokens());
+            TownTokenService.spend(player.getInventory(), data, research.townTokens());
         }
         TownBuildingDefinition building = TownBuildingDefinition.get(research.buildingId());
         player.sendMessage(Text.translatable("text.mcatowns.research_complete", building.displayName()), false);

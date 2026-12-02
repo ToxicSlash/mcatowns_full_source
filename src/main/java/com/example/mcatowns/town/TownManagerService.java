@@ -15,6 +15,8 @@ public final class TownManagerService {
         TownSavedData data = TownSavedData.get(player.getServerWorld(), town.townId());
         if (data.getTownCenter().equals(BlockPos.ORIGIN)) data.setTownCenter(town.center());
         TownBuildingService.refreshDerivedValues(data);
+        TownTokenService.claimPending(player, data);
+        int inventoryTokens = TownTokenService.count(player.getInventory(), data);
         TownRequest request = data.getActiveRequest();
         String eventId = data.getActiveRandomEvent();
         String eventName = TownEventPresentation.displayName(eventId);
@@ -23,10 +25,10 @@ public final class TownManagerService {
 
         ModNetworking.openTownManager(player, new TownManagerView(
                 data.getTownName(), data.getTownRank(), data.getProsperity(), data.getProsperityBase(),
-                data.getTownTokens(), data.getFoodReserves(), data.getFoodCapacity(), data.getPopulation(),
+                inventoryTokens, data.getFoodReserves(), data.getFoodCapacity(), data.getPopulation(),
                 data.getPopulationCapacity(), data.getRegisteredBuildingCount(), data.getSpecialistCount(),
                 TownManager.hasMayorAuthority(player, town), TownRemovalHandler.canRemove(player, bellPos),
-                bellPos, TownProgressionService.checklist(data),
+                bellPos, TownProgressionService.checklist(data, inventoryTokens),
                 data.getResidents().size(),
                 request == null ? "" : request.name(), request == null ? "" : request.type().displayName(),
                 request == null ? -1 : request.dueDay(), request == null ? 0 : request.prosperityReward(),

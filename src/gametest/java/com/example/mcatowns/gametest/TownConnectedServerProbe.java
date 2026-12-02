@@ -262,7 +262,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
         var data = TownSavedData.get(world, foundedTownId);
         if (phase.equals("visitor_research")) {
             if (!Files.exists(shared.resolve("ack-" + phase)) || ++acknowledged < 30) return;
-            require(!data.isBuildingUnlocked("inn") && data.getTownTokens() == researchTokens,
+            require(!data.isBuildingUnlocked("inn") && com.example.mcatowns.town.TownTokenService.count(visitor.getInventory(), data) == researchTokens,
                     "Visitor unlocked or charged owner research");
             require(InventoryHelper.count(visitor.getInventory(), Items.EMERALD) == 16
                     && InventoryHelper.count(visitor.getInventory(), ModItems.BLUEPRINT_SCRAP) == 10,
@@ -319,7 +319,8 @@ public final class TownConnectedServerProbe implements ModInitializer {
                 System.out.println("TOWN_CONNECTED_VISITOR_OK");
                 require(data.registerBuilding(researchOffice.withStatus(BuildingStatus.UNDERSTAFFED))
                         && data.registerBuilding(researchStorehouse), "Restore research fixtures for visitor rejection");
-                researchTokens = data.getTownTokens();
+                visitor.getInventory().setStack(4, com.example.mcatowns.town.TownTokenService.create(data, ModItems.TOWN_TOKEN, 20));
+                researchTokens = com.example.mcatowns.town.TownTokenService.count(visitor.getInventory(), data);
                 require(!data.isBuildingUnlocked("inn") && researchTokens >= 5
                         && data.getInfrastructureProvided(InfrastructureType.LOGISTICS) >= 2
                         && data.getInfrastructureProvided(InfrastructureType.COMMUNITY) >= 4,
@@ -437,13 +438,16 @@ public final class TownConnectedServerProbe implements ModInitializer {
         player.getInventory().setStack(1, new ItemStack(ModItems.BLUEPRINT_SCRAP, 3));
         player.getInventory().setStack(2, new ItemStack(Items.EMERALD, 11));
         data.addTownTokens(20);
-        researchTokens = data.getTownTokens();
+        com.example.mcatowns.town.TownTokenService.claimPending(player, data);
+        require(data.getPendingTownTokens() == 0, "Token reward not delivered");
+        researchTokens = com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data);
+        require(researchTokens == 20, "Expected exact bound token reward");
         require(player.squaredDistanceTo(architect) > 36 && !data.isBuildingUnlocked("park"),
                 "Remote research fixture is not actually remote/locked");
     }
 
     private void assertResearchUnchanged(ServerPlayerEntity player, TownSavedData data, int emeralds) {
-        require(!data.isBuildingUnlocked("park") && data.getTownTokens() == researchTokens
+        require(!data.isBuildingUnlocked("park") && com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data) == researchTokens
                 && InventoryHelper.count(player.getInventory(), ModItems.BLUEPRINT_SCRAP) == 3
                 && InventoryHelper.count(player.getInventory(), Items.EMERALD) == emeralds,
                 "Rejected research changed unlock or payment at " + phase);
@@ -471,14 +475,14 @@ public final class TownConnectedServerProbe implements ModInitializer {
                 advance("research_buy");
             }
             case "research_buy" -> {
-                require(data.isBuildingUnlocked("park") && data.getTownTokens() == researchTokens - 3
+                require(data.isBuildingUnlocked("park") && com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data) == researchTokens - 3
                         && InventoryHelper.count(player.getInventory(), ModItems.BLUEPRINT_SCRAP) == 0
                         && InventoryHelper.count(player.getInventory(), Items.EMERALD) == 0,
                         "Research did not unlock or charge exact combined price");
                 advance("research_repeat");
             }
             case "research_repeat" -> {
-                require(data.isBuildingUnlocked("park") && data.getTownTokens() == researchTokens - 3
+                require(data.isBuildingUnlocked("park") && com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data) == researchTokens - 3
                         && InventoryHelper.count(player.getInventory(), ModItems.BLUEPRINT_SCRAP) == 0
                         && InventoryHelper.count(player.getInventory(), Items.EMERALD) == 0,
                         "Repeat research charged or changed unlock");

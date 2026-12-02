@@ -10,7 +10,7 @@ import net.minecraft.world.PersistentState;
 import java.util.*;
 
 public class TownSavedData extends PersistentState {
-    private static final int DATA_VERSION = 4;
+    private static final int DATA_VERSION = 5;
     public static final int MAX_BUILDING_FOOTPRINT = 2048;
     private static final int MAX_SAVED_BUILDINGS = 256;
     private static final int MAX_SAVED_WORKERS_PER_BUILDING = 16;
@@ -76,7 +76,8 @@ public class TownSavedData extends PersistentState {
     private TownRank townRank = TownRank.UNRANKED;
     private int prosperity = 0;
     private int prosperityBase = 0;
-    private int townTokens = 0;
+    private int pendingTownTokens = 0;
+    private UUID tokenIdentity = UUID.randomUUID();
     private int specialistCount = 0;
     private int populationCapacity = 0;
     private int foodCapacity = 0;
@@ -184,7 +185,9 @@ public class TownSavedData extends PersistentState {
         int savedProsperityBase = nbt.contains("ProsperityBase")
                 ? nbt.getInt("ProsperityBase") : nbt.getInt("ProsperityFloor");
         data.prosperityBase = Math.max(0, Math.min(data.townRank.maxProsperity(), savedProsperityBase));
-        data.townTokens = Math.max(0, nbt.getInt("TownTokens"));
+        data.pendingTownTokens = Math.max(0, nbt.contains("PendingTownTokens") ? nbt.getInt("PendingTownTokens") : nbt.getInt("TownTokens"));
+        if (nbt.containsUuid("TokenIdentity")) data.tokenIdentity = nbt.getUuid("TokenIdentity");
+        else data.markDirty();
         data.specialistCount = Math.max(0, nbt.getInt("SpecialistCount"));
         for (long position : nbt.getLongArray("RegisteredBuildings")) {
             data.registeredBuildings.put(position, RegisteredTownBuilding.legacy("legacy", BlockPos.fromLong(position)));
@@ -342,7 +345,8 @@ public class TownSavedData extends PersistentState {
         nbt.putString("TownRank", townRank.name());
         nbt.putInt("Prosperity", prosperity);
         nbt.putInt("ProsperityBase", prosperityBase);
-        nbt.putInt("TownTokens", townTokens);
+        nbt.putInt("PendingTownTokens", pendingTownTokens);
+        nbt.putUuid("TokenIdentity", tokenIdentity);
         nbt.putInt("SpecialistCount", specialistCount);
         nbt.putLongArray("RegisteredBuildings", registeredBuildings.keySet().stream().mapToLong(Long::longValue).toArray());
         NbtList buildings = new NbtList();
@@ -636,7 +640,8 @@ public class TownSavedData extends PersistentState {
     public BlockPos getTownCenter() { return townCenter; }
     public int getProsperity() { return prosperity; }
     public int getProsperityBase() { return prosperityBase; }
-    public int getTownTokens() { return townTokens; }
+    public UUID getTokenIdentity() { return tokenIdentity; }
+    public int getPendingTownTokens() { return pendingTownTokens; }
     public int getSpecialistCount() { return specialistCount; }
     public int getRegisteredBuildingCount() { return registeredBuildings.size(); }
     public int getPopulationCapacity() { return populationCapacity; }
@@ -807,21 +812,15 @@ public class TownSavedData extends PersistentState {
         }
     }
 
+    /** Undelivered earned rewards, never a spendable balance. */
     public void addTownTokens(int amount) {
-        int value = Math.max(0, townTokens + amount);
-        if (value != townTokens) {
-            townTokens = value;
-            markDirty();
-        }
+        int value = (int) Math.min(Integer.MAX_VALUE, (long) pendingTownTokens + Math.max(0, amount));
+        if (value != pendingTownTokens) { pendingTownTokens = value; markDirty(); }
     }
 
-    public boolean spendTownTokens(int amount) {
-        if (amount < 0 || townTokens < amount) return false;
-        if (amount > 0) {
-            townTokens -= amount;
-            markDirty();
-        }
-        return true;
+    void acknowledgeTokenDelivery(int amount) {
+        if (amount < 0 || amount > pendingTownTokens) throw new IllegalArgumentException("Invalid delivery");
+        if (amount > 0) { pendingTownTokens -= amount; markDirty(); }
     }
 
     public boolean advanceTo(TownRank rank) {
@@ -852,7 +851,8 @@ public class TownSavedData extends PersistentState {
         townRank = TownRank.UNRANKED;
         prosperity = Math.max(0, Math.min(townRank.maxProsperity(), startingProsperity));
         prosperityBase = 0;
-        townTokens = 0;
+        pendingTownTokens = 0;
+        tokenIdentity = UUID.randomUUID();
         specialistCount = 0;
         registeredBuildings.clear();
         buildingFootprints.clear();

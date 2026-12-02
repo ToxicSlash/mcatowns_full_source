@@ -44,6 +44,11 @@ public final class TownBuildingService {
                                     List<BlockPos> footprint) {
     }
 
+    private static Item configuredCurrency() {
+        Identifier id = Identifier.tryParse(MCATownsConfig.get().currencyItemId);
+        return id != null && Registries.ITEM.containsId(id) ? Registries.ITEM.get(id) : Items.EMERALD;
+    }
+
     public static void register(ServerPlayerEntity player, String type) {
         TownBuildingDefinition definition = TownBuildingDefinition.get(type);
         TownContext town = editableTown(player);
@@ -82,7 +87,7 @@ public final class TownBuildingService {
         Item currency = currencyId != null && Registries.ITEM.containsId(currencyId)
                 ? Registries.ITEM.get(currencyId) : Registries.ITEM.get(new Identifier("minecraft", "emerald"));
         if (!player.getAbilities().creativeMode
-                && (data.getTownTokens() < definition.registrationTokens()
+                && (TownTokenService.count(player.getInventory(), data) < definition.registrationTokens()
                 || InventoryHelper.count(player.getInventory(), currency) < definition.registrationCurrency())) {
             player.sendMessage(Text.translatable("text.mcatowns.registration_cost_missing",
                     definition.registrationTokens(), definition.registrationCurrency()), true);
@@ -143,7 +148,7 @@ public final class TownBuildingService {
         BlueprintSessionService.updateDetected(player, List.of(), BlockPos.ORIGIN);
 
         if (!player.getAbilities().creativeMode) {
-            data.spendTownTokens(definition.registrationTokens());
+            TownTokenService.spend(player.getInventory(), data, definition.registrationTokens());
             InventoryHelper.remove(player.getInventory(), currency, definition.registrationCurrency());
         }
         refreshInspectionState(world, data, TownManager.getDay(world));
@@ -950,7 +955,7 @@ public final class TownBuildingService {
     public static List<BlueprintSessionService.RequirementLine> neutralCostRequirementLines(TownBuildingDefinition definition) {
         return List.of(
                 new BlueprintSessionService.RequirementLine("- " + definition.registrationTokens() + " Town Tokens", 0),
-                new BlueprintSessionService.RequirementLine("- " + definition.registrationCurrency() + "x Emerald", 0)
+                new BlueprintSessionService.RequirementLine("- " + definition.registrationCurrency() + " Currency", 0)
         );
     }
 
@@ -982,9 +987,9 @@ public final class TownBuildingService {
         TownSavedData data = TownSavedData.get(player.getServerWorld(), town.townId());
         return List.of(
                 new BlueprintSessionService.RequirementLine("- " + definition.registrationTokens() + " Town Tokens",
-                        data.getTownTokens() >= definition.registrationTokens() ? 1 : -1),
-                new BlueprintSessionService.RequirementLine("- " + definition.registrationCurrency() + "x Emerald",
-                        InventoryHelper.count(player.getInventory(), Items.EMERALD) >= definition.registrationCurrency() ? 1 : -1)
+                        TownTokenService.count(player.getInventory(), data) >= definition.registrationTokens() ? 1 : -1),
+                new BlueprintSessionService.RequirementLine("- " + definition.registrationCurrency() + " Currency",
+                        InventoryHelper.count(player.getInventory(), configuredCurrency()) >= definition.registrationCurrency() ? 1 : -1)
         );
     }
 

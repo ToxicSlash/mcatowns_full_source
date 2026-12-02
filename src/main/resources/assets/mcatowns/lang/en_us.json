@@ -174,5 +174,11 @@
   "buildingtype.mca_barracks": "Barracks",
   "buildingtype.mca_barracks.description": "Training and housing area for guards.",
   "buildingtype.mca_farm": "Farm",
-  "buildingtype.mca_farm.description": "Food production area with crop and farm supplies."
+  "buildingtype.mca_farm.description": "Food production area with crop and farm supplies.",
+  "item.mcatowns.town_token": "Town Token",
+  "item.mcatowns.research_token": "Research Token",
+  "tooltip.mcatowns.token_bound": "Bound to: %s",
+  "tooltip.mcatowns.token_unbound": "Unbound — cannot be spent",
+  "text.mcatowns.tokens_claimed": "Received %s Town Tokens.",
+  "text.mcatowns.tokens_pending": "%s Town Tokens awaiting inventory space."
 }

@@ -16,13 +16,13 @@ public final class TownProgressionService {
         TownContext town = PlayerTownRegistry.get(player.getServerWorld()).getTownAt(bellPos).orElse(null);
         if (town == null || !PlayerTownRegistry.get(player.getServerWorld()).isOwner(town.townId(), player)) return;
         TownSavedData data = TownSavedData.get(player.getServerWorld(), town.townId());
-        TownRank next = data.getTownRank().next();
+        TownRank next = nextReleaseRank(data);
         if (next == null || !requirementsMet(data, next)) {
             player.sendMessage(Text.translatable("text.mcatowns.rank_requirements_missing"), true);
             return;
         }
         int tokenCost = upgradeTokenCost(next);
-        if (!data.spendTownTokens(tokenCost)) {
+        if (!TownTokenService.spend(player.getInventory(), data, tokenCost)) {
             player.sendMessage(Text.translatable("text.mcatowns.need_town_tokens", tokenCost), true);
             return;
         }
@@ -45,8 +45,12 @@ public final class TownProgressionService {
         return data.getRegisteredBuildingCount() >= next.requiredBuildings();
     }
 
-    public static List<String> checklist(TownSavedData data) {
-        TownRank next = data.getTownRank().next();
+    private static TownRank nextReleaseRank(TownSavedData data) {
+        return data.getTownRank().ordinal() >= TownRank.HAMLET.ordinal() ? null : data.getTownRank().next();
+    }
+
+    public static List<String> checklist(TownSavedData data, int inventoryTokens) {
+        TownRank next = nextReleaseRank(data);
         if (next == null) return List.of("Maximum rank reached");
         List<String> lines = new ArrayList<>();
         if (next == TownRank.CAMP) {
@@ -64,7 +68,7 @@ public final class TownProgressionService {
         add(lines, data.getProsperity() >= next.requiredProsperity(),
                 "Prosperity " + data.getProsperity() + " / " + next.requiredProsperity());
         int tokens = upgradeTokenCost(next);
-        if (tokens > 0) add(lines, data.getTownTokens() >= tokens, "Town Tokens " + data.getTownTokens() + " / " + tokens);
+        if (tokens > 0) add(lines, inventoryTokens >= tokens, "Town Tokens " + inventoryTokens + " / " + tokens);
         return lines;
     }
 
