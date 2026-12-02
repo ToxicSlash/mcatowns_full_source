@@ -16,7 +16,7 @@ public final class TownProgressionService {
         TownContext town = PlayerTownRegistry.get(player.getServerWorld()).getTownAt(bellPos).orElse(null);
         if (town == null || !PlayerTownRegistry.get(player.getServerWorld()).isOwner(town.townId(), player)) return;
         TownSavedData data = TownSavedData.get(player.getServerWorld(), town.townId());
-        TownRank next = nextReleaseRank(data);
+        TownRank next = nextReleaseRank(data.getTownRank());
         if (next == null || !requirementsMet(data, next)) {
             player.sendMessage(Text.translatable("text.mcatowns.rank_requirements_missing"), true);
             return;
@@ -45,12 +45,12 @@ public final class TownProgressionService {
         return data.getRegisteredBuildingCount() >= next.requiredBuildings();
     }
 
-    private static TownRank nextReleaseRank(TownSavedData data) {
-        return data.getTownRank().ordinal() >= TownRank.HAMLET.ordinal() ? null : data.getTownRank().next();
+    public static TownRank nextReleaseRank(TownRank rank) {
+        return rank.ordinal() >= TownRank.HAMLET.ordinal() ? null : rank.next();
     }
 
     public static List<String> checklist(TownSavedData data, int inventoryTokens) {
-        TownRank next = nextReleaseRank(data);
+        TownRank next = nextReleaseRank(data.getTownRank());
         if (next == null) return List.of("Maximum rank reached");
         List<String> lines = new ArrayList<>();
         if (next == TownRank.CAMP) {

@@ -91,6 +91,13 @@ public class TownBlueprintScreen extends Screen {
             else addBuildingButtons(left, top);
         }
         if (page.equals("town")) addTownButtons(left, top);
+        if (page.equals("requests") && view.canManage() && !view.requestName().isBlank()) {
+            addDrawableChild(ButtonWidget.builder(Text.literal("Submit carried supplies"), ignored -> {
+                McaBlueprintScreenBridge.openNextOn("requests");
+                ModNetworking.sendSubmitTownRequest(view.anchorPos(), view.requestName(), view.requestDueDay());
+            }).dimensions(left + 18, top + 128, 140, 18)
+                .tooltip(Tooltip.of(Text.literal("Hand in all requested materials near your town bell."))).build());
+        }
 
         if (view.canManage()) {
             addDrawableChild(ButtonWidget.builder(Text.literal("E"), button -> client.setScreen(new RenameTownScreen(this, view.anchorPos(), view.name())))
@@ -386,7 +393,7 @@ public class TownBlueprintScreen extends Screen {
                 .dimensions(left + 242, top + 184, 100, 18)
                 .tooltip(Tooltip.of(Text.literal("Advance when all next-rank requirements are met.")))
                 .build();
-        advance.active = view.canManage() && view.rank().next() != null;
+        advance.active = view.canManage() && com.example.mcatowns.town.TownProgressionService.nextReleaseRank(view.rank()) != null;
         addDrawableChild(advance);
     }
 
@@ -448,7 +455,8 @@ public class TownBlueprintScreen extends Screen {
     }
 
     private void drawTown(DrawContext context, int left, int top) {
-        String nextTier = view.rank().next() == null ? "Max" : view.rank().next().displayName();
+        var next = com.example.mcatowns.town.TownProgressionService.nextReleaseRank(view.rank());
+        String nextTier = next == null ? "Max" : next.displayName();
         context.drawTextWithShadow(textRenderer, Text.literal("Town Rank: " + view.rank().displayName()), left + 18, top + 44, 0xFFE080);
         context.drawTextWithShadow(textRenderer, Text.literal("Next: " + nextTier), left + 18, top + 58, 0xFFFFFF);
         context.drawTextWithShadow(textRenderer, Text.literal("Happiness: " + view.happiness()), left + 180, top + 44, 0xFFFFFF);

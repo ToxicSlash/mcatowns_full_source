@@ -42,7 +42,7 @@ public class TownManagerScreen extends Screen {
                     .dimensions(left + PANEL_WIDTH - 88, (height - PANEL_HEIGHT) / 2 + PANEL_HEIGHT - 25, 80, 18)
                     .build());
         }
-        if (view.canManage() && selectedTab == 0 && view.rank().next() != null) {
+        if (view.canManage() && selectedTab == 0 && com.example.mcatowns.town.TownProgressionService.nextReleaseRank(view.rank()) != null) {
             addDrawableChild(ButtonWidget.builder(Text.translatable("screen.mcatowns.town_manager.advance"),
                             button -> ModNetworking.sendAdvanceTown(view.bellPos()))
                     .dimensions(left + 10, (height - PANEL_HEIGHT) / 2 + PANEL_HEIGHT - 25, 100, 18)

@@ -26,8 +26,21 @@ public final class TownRequestService {
 
     private TownRequestService() { }
 
+    public static void ensureStarterRequest(ServerWorld world, TownContext context, TownSavedData data) {
+        if (!"player_created".equals(context.source()) || data.hasBuilding("storehouse")
+                || data.getActiveRequest() != null) return;
+        long day = TownManager.getDay(world);
+        if (day >= data.getNextRequestDay()) data.setActiveRequest(generate(world, data, day));
+    }
+
     public static void tickDaily(ServerWorld world, TownContext context, TownSavedData data, long day) {
-        if (!data.hasBuilding("storehouse")) return;
+        if (!data.hasBuilding("storehouse")) {
+            if (!"player_created".equals(context.source())) return;
+            TownRequest starter = data.getActiveRequest();
+            if (starter != null && day > starter.dueDay()) data.clearRequest(day + 1);
+            ensureStarterRequest(world, context, data);
+            return;
+        }
         TownRequest request = data.getActiveRequest();
         if (request == null) {
             if (day >= data.getNextRequestDay()) data.setActiveRequest(generate(world, data, day));
@@ -43,6 +56,49 @@ public final class TownRequestService {
         }
         // Normal requests are optional community needs. Expiry clears them without a punishment.
         data.clearRequest(day + 1);
+    }
+
+    /** Direct hand-in at the founder's bell, before a Storehouse exists.
+     * The same active request is also eligible for existing storehouse delivery;
+     * clearing it on completion prevents double rewards. */
+    public static void submit(net.minecraft.server.network.ServerPlayerEntity player,
+                              net.minecraft.util.math.BlockPos bell, String expectedName, long expectedDueDay) {
+        var world = player.getServerWorld();
+        var registry = PlayerTownRegistry.get(world);
+        var town = registry.getTownAt(bell).orElse(null);
+        if (town == null || !registry.isOwner(town.townId(), player)
+                || !world.isChunkLoaded(bell) || player.squaredDistanceTo(bell.toCenterPos()) > 64.0) return;
+        var data = TownSavedData.get(world, town.townId());
+        var request = data.getActiveRequest();
+        long day = TownManager.getDay(world);
+        if (request == null || !request.name().equals(expectedName) || request.dueDay() != expectedDueDay
+                || day > request.dueDay()) return;
+        var costs = new LinkedHashMap<Item, Integer>();
+        if (request.requirements().isEmpty()) return;
+        for (var entry : request.requirements().entrySet()) {
+            Identifier id = Identifier.tryParse(entry.getKey());
+            if (id == null || !Registries.ITEM.containsId(id) || entry.getValue() <= 0) return;
+            costs.merge(Registries.ITEM.get(id), entry.getValue(), Math::addExact);
+        }
+        if (costs.entrySet().stream().anyMatch(e ->
+                com.example.mcatowns.util.InventoryHelper.count(player.getInventory(), e.getKey()) < e.getValue())) {
+            player.sendMessage(net.minecraft.text.Text.literal("You do not have all the requested materials."), true);
+            return;
+        }
+        costs.forEach((item, amount) -> com.example.mcatowns.util.InventoryHelper.remove(player.getInventory(), item, amount));
+        data.addProsperity(request.prosperityReward());
+        data.addTownTokens(request.tokenReward());
+        data.clearRequest(day + 1);
+        TownTokenService.claimPending(player, data);
+        player.sendMessage(net.minecraft.text.Text.literal("Community request completed."), false);
+    }
+
+    public static List<String> requirementLines(net.minecraft.server.network.ServerPlayerEntity player, TownSavedData data) {
+        TownRequest request = data.getActiveRequest();
+        if (request == null) return List.of();
+        return request.requirements().entrySet().stream().map(entry -> displayItem(entry.getKey()) + ": "
+                + com.example.mcatowns.util.InventoryHelper.count(player.getInventory(), item(entry.getKey()))
+                + " / " + entry.getValue() + " (carried)").toList();
     }
 
     public static List<String> requirementLines(ServerWorld world, TownSavedData data) {
@@ -70,7 +126,7 @@ public final class TownRequestService {
                 Map.of("minecraft:bread", 10, "minecraft:white_wool", 6, "minecraft:glass_bottle", 4)));
 
         RequestTemplate selected = pool.get(world.random.nextInt(pool.size()));
-        boolean important = data.getTownRank().ordinal() >= TownRank.VILLAGE.ordinal() && world.random.nextInt(5) == 0;
+        boolean important = data.getTownRank().ordinal() >= TownRank.HAMLET.ordinal() && world.random.nextInt(5) == 0;
         int scale = 1 + Math.max(0, data.getPopulation()) / 10 + (important ? 1 : 0);
         Map<String, Integer> requirements = new LinkedHashMap<>();
         selected.requirements().forEach((id, count) -> requirements.put(id, count * scale));

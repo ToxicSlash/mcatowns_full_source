@@ -241,8 +241,10 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     foundedBuildings = data.getRegisteredBuildings().stream().map(RegisteredTownBuilding::id)
                             .collect(java.util.stream.Collectors.toSet());
                     System.out.println("TOWN_CONNECTED_SERVER_OK");
-                    prepareRecruitment(player, data);
-                    advance("recruit_blocked");
+                    prepareStarterRequest(player, data);
+                    advance("starter_shortage");
+                } else if (phase.startsWith("starter_")) {
+                    starterRequestPhase(player, data);
                 } else if (phase.startsWith("recruit_")) {
                     recruitmentPhase(player, data);
                 } else if (phase.startsWith("research_")) {
@@ -332,6 +334,66 @@ public final class TownConnectedServerProbe implements ModInitializer {
                 advance("visitor_research");
             }
             default -> throw new IllegalStateException("Unexpected visitor phase " + phase);
+        }
+    }
+
+    private com.example.mcatowns.town.TownRequest starterRequest;
+    private int starterProsperity;
+    private Item starterItem;
+    private int starterAmount;
+
+    private void prepareStarterRequest(ServerPlayerEntity player, TownSavedData data) throws Exception {
+        require(!data.hasBuilding("storehouse") && data.getPendingTownTokens() == 0, "Starter must predate storehouse");
+        var town = PlayerTownRegistry.get(player.getServerWorld()).getOwnedTown(player.getUuid()).orElseThrow();
+        com.example.mcatowns.town.TownRequestService.ensureStarterRequest(player.getServerWorld(), town, data);
+        starterRequest = data.getActiveRequest();
+        require(starterRequest != null && starterRequest.requirements().size() == 1, "Starter request absent");
+        var cost = starterRequest.requirements().entrySet().iterator().next();
+        starterItem = Registries.ITEM.get(new Identifier(cost.getKey()));
+        starterAmount = cost.getValue();
+        starterProsperity = data.getProsperity();
+        InventoryHelper.remove(player.getInventory(), starterItem, InventoryHelper.count(player.getInventory(), starterItem));
+        player.getInventory().setStack(5, new ItemStack(starterItem, starterAmount - 1));
+        var bell = town.anchor();
+        player.teleport(player.getServerWorld(), bell.getX() + .5, bell.getY(), bell.getZ() + 1.5, 0, 0);
+        Files.writeString(shared.resolve("starter-request"), starterRequest.name() + "\n" + starterRequest.dueDay());
+    }
+
+    private void starterRequestPhase(ServerPlayerEntity player, TownSavedData data) throws Exception {
+        switch (phase) {
+            case "starter_shortage" -> {
+                require(data.getActiveRequest() == starterRequest
+                        && InventoryHelper.count(player.getInventory(), starterItem) == starterAmount - 1
+                        && com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data) == 0,
+                        "Shortage changed starter request or awarded tokens");
+                player.getInventory().setStack(5, new ItemStack(starterItem, starterAmount));
+                advance("starter_submit");
+            }
+            case "starter_submit" -> {
+                require(data.getActiveRequest() == null && data.getPendingTownTokens() == 0
+                        && InventoryHelper.count(player.getInventory(), starterItem) == 0
+                        && com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data) == starterRequest.tokenReward()
+                        && data.getProsperity() == Math.min(data.getTownRank().maxProsperity(), starterProsperity + starterRequest.prosperityReward()),
+                        "Starter hand-in did not consume supplies and issue exact reward");
+                player.getInventory().setStack(5, new ItemStack(starterItem, starterAmount));
+                advance("starter_repeat");
+            }
+            case "starter_repeat" -> {
+                require(InventoryHelper.count(player.getInventory(), starterItem) == starterAmount
+                        && com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data) == starterRequest.tokenReward(),
+                        "Repeated stale request charged materials or minted tokens");
+                require(com.example.mcatowns.town.TownTokenService.spend(player.getInventory(), data, starterRequest.tokenReward()), "Fixture token cleanup");
+                var foreign = TownSavedData.create();
+                var foreignStack = com.example.mcatowns.town.TownTokenService.create(foreign, ModItems.TOWN_TOKEN, 64);
+                player.getInventory().setStack(5, foreignStack);
+                require(!com.example.mcatowns.town.TownTokenService.spend(player.getInventory(), data, 1) && foreignStack.getCount() == 64,
+                        "Wrong-town tokens spent");
+                player.getInventory().setStack(5, ItemStack.EMPTY);
+                System.out.println("TOWN_CONNECTED_STARTER_TOKENS_OK");
+                prepareRecruitment(player, data);
+                advance("recruit_blocked");
+            }
+            default -> throw new IllegalStateException("Unexpected starter phase " + phase);
         }
     }
 

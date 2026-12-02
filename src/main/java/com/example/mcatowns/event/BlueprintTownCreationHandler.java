@@ -137,6 +137,8 @@ public final class BlueprintTownCreationHandler {
                 : TownManager.hasMayorAuthority(player, town));
         if (data.getTownCenter().equals(BlockPos.ORIGIN)) data.setTownCenter(town.center());
 
+        com.example.mcatowns.town.TownTokenService.claimPending(player, data);
+        TownRequestService.ensureStarterRequest(player.getServerWorld(), town, data);
         TownRequest request = data.getActiveRequest();
         String eventId = data.getActiveRandomEvent();
         String eventName = TownEventPresentation.displayName(eventId);
@@ -161,7 +163,8 @@ public final class BlueprintTownCreationHandler {
                         data.isBuildingUnlocked(definition.id()), definition.registrationTokens(),
                         definition.registrationCurrency(), definition.prosperityRequired(), "", false)),
                         legacyBuildings()).toList(),
-                com.example.mcatowns.town.TownProgressionService.checklist(data),
+                com.example.mcatowns.town.TownProgressionService.checklist(data,
+                        com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data)),
                 data.getResidents().stream().limit(64).map(id -> {
                     net.minecraft.entity.Entity entity = player.getServerWorld().getEntity(id);
                     String name = entity == null ? id.toString().substring(0, 8) : entity.getName().getString();
@@ -197,7 +200,7 @@ public final class BlueprintTownCreationHandler {
                 request == null ? -1L : request.dueDay(),
                 request == null ? 0 : request.prosperityReward(),
                 request == null ? 0 : request.tokenReward(),
-                TownRequestService.requirementLines(player.getServerWorld(), data),
+                TownRequestService.requirementLines(player, data),
                 eventName, eventKind, data.getActiveRandomEventUntilDay(), festivalReadyDay,
                 data.isTradingPostLinked(), data.getDetectedTradingPostBuildings(),
                 data.getLastCaravanType(), data.getNextCaravanDay()));

@@ -17,6 +17,7 @@ public final class TownManagerService {
         TownBuildingService.refreshDerivedValues(data);
         TownTokenService.claimPending(player, data);
         int inventoryTokens = TownTokenService.count(player.getInventory(), data);
+        TownRequestService.ensureStarterRequest(player.getServerWorld(), town, data);
         TownRequest request = data.getActiveRequest();
         String eventId = data.getActiveRandomEvent();
         String eventName = TownEventPresentation.displayName(eventId);

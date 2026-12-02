@@ -63,14 +63,15 @@ public final class TownTokenService {
     /** Deliver earned rewards only to the owner and only into actual inventory space.
      * Explicitly merge/insert, avoiding creative insertStack deletion of overflow. */
     public static void claimPending(ServerPlayerEntity player, TownSavedData data) {
-        if (!PlayerTownRegistry.get(player.getServerWorld()).isOwner(data.getTownId(), player)) return;
+        if (data.getPendingTownTokens() <= 0
+                || !PlayerTownRegistry.get(player.getServerWorld()).isOwner(data.getTownId(), player)) return;
         int given = 0;
         var inventory = player.getInventory();
+        var sample = create(data, ModItems.TOWN_TOKEN, 1);
         for (int pass = 0; pass < 2 && data.getPendingTownTokens() > 0; pass++) {
             for (int slot = 0; slot < inventory.main.size() && data.getPendingTownTokens() > 0; slot++) {
                 var existing = inventory.getStack(slot);
-                var sample = create(data, ModItems.TOWN_TOKEN, 1);
-                if (pass == 0 && (existing.isEmpty() || !ItemStack.canCombine(existing, sample))) continue;
+                 if (pass == 0 && (existing.isEmpty() || !ItemStack.canCombine(existing, sample))) continue;
                 if (pass == 1 && !existing.isEmpty()) continue;
                 int amount = Math.min(data.getPendingTownTokens(), ModItems.TOWN_TOKEN.getMaxCount() - existing.getCount());
                 if (amount <= 0) continue;

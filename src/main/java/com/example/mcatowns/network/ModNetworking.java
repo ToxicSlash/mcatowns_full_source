@@ -64,6 +64,7 @@ public final class ModNetworking {
     public static final Identifier INSPECT_TOWN_BUILDING = id("inspect_town_building");
     public static final Identifier STOREHOUSE_FOOD = id("storehouse_food");
     public static final Identifier ADVANCE_TOWN = id("advance_town");
+    public static final Identifier SUBMIT_TOWN_REQUEST = id("submit_town_request");
     public static final Identifier OPEN_VILLAGER_TOWN = id("open_villager_town");
     public static final Identifier RECRUIT_VILLAGER = id("recruit_villager");
     public static final Identifier RESEARCH = id("research");
@@ -186,6 +187,19 @@ public final class ModNetworking {
 
         registerPositionPacket(STOREHOUSE_FOOD, ModNetworking::canUseStorehouse, TownFoodSystem::contributeFromInventory);
         registerPositionPacket(ADVANCE_TOWN, ModNetworking::canManageTownBell, TownProgressionService::advance);
+        ServerPlayNetworking.registerGlobalReceiver(SUBMIT_TOWN_REQUEST, (server, player, handler, buf, sender) -> {
+            if (!acceptPacket(player)) return;
+            BlockPos pos;
+            String name;
+            long dueDay;
+            try { pos = buf.readBlockPos(); name = buf.readString(64); dueDay = buf.readLong(); }
+            catch (RuntimeException ignored) { return; }
+            server.execute(() -> {
+                if (!canManageTownBell(player, pos)) return;
+                com.example.mcatowns.town.TownRequestService.submit(player, pos, name, dueDay);
+                BlueprintTownCreationHandler.openRequestedBlueprint(player);
+            });
+        });
 
         ServerPlayNetworking.registerGlobalReceiver(RECRUIT_VILLAGER, (server, player, handler, buf, sender) -> {
             if (!acceptPacket(player)) return;
@@ -376,6 +390,13 @@ public final class ModNetworking {
     }
     public static void sendStorehouseFood(BlockPos pos) { sendPositionPacket(STOREHOUSE_FOOD, pos); }
     public static void sendAdvanceTown(BlockPos pos) { sendPositionPacket(ADVANCE_TOWN, pos); }
+    public static void sendSubmitTownRequest(BlockPos pos, String name, long dueDay) {
+        sendClientPacket(SUBMIT_TOWN_REQUEST, buf -> {
+            buf.writeBlockPos(pos);
+            buf.writeString(name, 64);
+            buf.writeLong(dueDay);
+        });
+    }
 
     public static void sendRecruitVillager(UUID id) {
         sendClientPacket(RECRUIT_VILLAGER, buf -> buf.writeUuid(id));
