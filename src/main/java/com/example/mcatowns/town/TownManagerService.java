@@ -31,7 +31,7 @@ public final class TownManagerService {
                 TownManager.hasMayorAuthority(player, town), TownRemovalHandler.canRemove(player, bellPos),
                 bellPos, TownProgressionService.checklist(data, inventoryTokens),
                 data.getResidents().size(),
-                request == null ? "" : request.name(), request == null ? "" : request.type().displayName(),
+                request == null ? "" : request.name(), request == null ? "" : request.rewardTypeLabel(),
                 request == null ? -1 : request.dueDay(), request == null ? 0 : request.prosperityReward(),
                 request == null ? 0 : request.tokenReward(), TownRequestService.requirementLines(player.getServerWorld(), data),
                 eventName, eventKind, data.getActiveRandomEventUntilDay(), festivalReadyDay

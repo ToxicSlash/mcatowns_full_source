@@ -180,5 +180,7 @@
   "tooltip.mcatowns.token_bound": "Bound to: %s",
   "tooltip.mcatowns.token_unbound": "Unbound — cannot be spent",
   "text.mcatowns.tokens_claimed": "Received %s Town Tokens.",
-  "text.mcatowns.tokens_pending": "%s Town Tokens awaiting inventory space."
+  "text.mcatowns.tokens_pending": "%s Town Tokens awaiting inventory space.",
+  "text.mcatowns.money_claimed": "Received %s Bevels in community rewards.",
+  "text.mcatowns.money_pending": "%s Bevels awaiting inventory space or Numismatics currency."
 }

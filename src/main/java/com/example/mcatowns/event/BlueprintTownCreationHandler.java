@@ -196,7 +196,7 @@ public final class BlueprintTownCreationHandler {
                     return buildingEntry(player.getServerWorld(), data, building, name, "");
                 }).toList(),
                 request == null ? "" : request.name(),
-                request == null ? "" : request.type().displayName(),
+                request == null ? "" : request.rewardTypeLabel(),
                 request == null ? -1L : request.dueDay(),
                 request == null ? 0 : request.prosperityReward(),
                 request == null ? 0 : request.tokenReward(),

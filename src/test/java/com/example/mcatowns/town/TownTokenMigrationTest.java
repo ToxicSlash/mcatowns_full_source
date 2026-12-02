@@ -22,7 +22,15 @@ class TownTokenMigrationTest {
         assertEquals(id, restored.getTokenIdentity());
         restored.acknowledgeTokenDelivery(13);
         assertEquals(0, TownSavedData.fromNbt(restored.writeNbt(new NbtCompound())).getPendingTownTokens());
+        restored.addBevelRewards(9);
+        restored.acknowledgeBevelDelivery(3);
+        restored.setActiveRequest(new TownRequest("timber", "Timber", TownRequest.Type.ROUTINE,
+                java.util.Map.of("minecraft:oak_log", 12), 5, 2, 2, 1));
+        restored = TownSavedData.fromNbt(restored.writeNbt(new NbtCompound()));
+        assertEquals(6, restored.getPendingBevelRewards());
+        assertEquals(1, restored.getActiveRequest().bevelReward());
         restored.initializeFoundedTown(10);
+        assertEquals(0, restored.getPendingBevelRewards());
         assertNotEquals(id, restored.getTokenIdentity());
     }
 }

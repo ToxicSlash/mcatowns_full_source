@@ -10,10 +10,21 @@ public record TownRequest(
         Map<String, Integer> requirements,
         long dueDay,
         int prosperityReward,
-        int tokenReward
+        int tokenReward,
+        int bevelReward
 ) {
+    // Existing callers and old saved requests preserve their original advertised reward.
+    public TownRequest(String id, String name, Type type, Map<String, Integer> requirements,
+                       long dueDay, int prosperityReward, int tokenReward) {
+        this(id, name, type, requirements, dueDay, prosperityReward, tokenReward, 0);
+    }
+
+    public String rewardTypeLabel() {
+        return type.displayName() + (bevelReward > 0 ? " · +" + bevelReward + " Bevels" : "");
+    }
     public TownRequest {
         requirements = Map.copyOf(new LinkedHashMap<>(requirements));
+        if (bevelReward < 0 || bevelReward > 1024) throw new IllegalArgumentException("Invalid money reward");
     }
 
     public enum Type {

@@ -342,6 +342,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
 
     private com.example.mcatowns.town.TownRequest starterRequest;
     private int starterProsperity;
+    private int starterCoins;
     private Item starterItem;
     private int starterAmount;
 
@@ -355,6 +356,8 @@ public final class TownConnectedServerProbe implements ModInitializer {
         starterItem = Registries.ITEM.get(new Identifier(cost.getKey()));
         starterAmount = cost.getValue();
         starterProsperity = data.getProsperity();
+        starterCoins = InventoryHelper.count(player.getInventory(), feeCoin);
+        require(starterRequest.bevelReward() > 0, "Starter should offer native currency");
         InventoryHelper.remove(player.getInventory(), starterItem, InventoryHelper.count(player.getInventory(), starterItem));
         player.getInventory().setStack(5, new ItemStack(starterItem, starterAmount - 1));
         var bell = town.anchor();
@@ -367,8 +370,10 @@ public final class TownConnectedServerProbe implements ModInitializer {
             case "starter_shortage" -> {
                 require(data.getActiveRequest() == starterRequest
                         && InventoryHelper.count(player.getInventory(), starterItem) == starterAmount - 1
-                        && com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data) == 0,
-                        "Shortage changed starter request or awarded tokens");
+                        && com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data) == 0
+                        && InventoryHelper.count(player.getInventory(), feeCoin) == starterCoins
+                        && data.getPendingBevelRewards() == 0,
+                        "Shortage changed starter request or awarded tokens/coins");
                 player.getInventory().setStack(5, new ItemStack(starterItem, starterAmount));
                 advance("starter_submit");
             }
@@ -376,15 +381,18 @@ public final class TownConnectedServerProbe implements ModInitializer {
                 require(data.getActiveRequest() == null && data.getPendingTownTokens() == 0
                         && InventoryHelper.count(player.getInventory(), starterItem) == 0
                         && com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data) == starterRequest.tokenReward()
-                        && data.getProsperity() == Math.min(data.getTownRank().maxProsperity(), starterProsperity + starterRequest.prosperityReward()),
+                        && data.getProsperity() == Math.min(data.getTownRank().maxProsperity(), starterProsperity + starterRequest.prosperityReward())
+                        && InventoryHelper.count(player.getInventory(), feeCoin) == starterCoins + starterRequest.bevelReward()
+                        && data.getPendingBevelRewards() == 0,
                         "Starter hand-in did not consume supplies and issue exact reward");
                 player.getInventory().setStack(5, new ItemStack(starterItem, starterAmount));
                 advance("starter_repeat");
             }
             case "starter_repeat" -> {
                 require(InventoryHelper.count(player.getInventory(), starterItem) == starterAmount
-                        && com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data) == starterRequest.tokenReward(),
-                        "Repeated stale request charged materials or minted tokens");
+                        && com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data) == starterRequest.tokenReward()
+                        && InventoryHelper.count(player.getInventory(), feeCoin) == starterCoins + starterRequest.bevelReward(),
+                        "Repeated stale request charged materials or minted tokens/coins");
                 require(com.example.mcatowns.town.TownTokenService.spend(player.getInventory(), data, starterRequest.tokenReward()), "Fixture token cleanup");
                 var foreign = TownSavedData.create();
                 var foreignStack = com.example.mcatowns.town.TownTokenService.create(foreign, ModItems.TOWN_TOKEN, 64);
@@ -392,6 +400,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                 require(!com.example.mcatowns.town.TownTokenService.spend(player.getInventory(), data, 1) && foreignStack.getCount() == 64,
                         "Wrong-town tokens spent");
                 player.getInventory().setStack(5, ItemStack.EMPTY);
+                InventoryHelper.remove(player.getInventory(), feeCoin, InventoryHelper.count(player.getInventory(), feeCoin));
                 System.out.println("TOWN_CONNECTED_STARTER_TOKENS_OK");
                 prepareRecruitment(player, data);
                 advance("recruit_blocked");

@@ -53,6 +53,7 @@ public final class TownRequestService {
             consume(storehouse, request.requirements());
             data.addProsperity(request.prosperityReward());
             data.addTownTokens(request.tokenReward());
+            if ("player_created".equals(context.source())) data.addBevelRewards(request.bevelReward());
         }
         // Normal requests are optional community needs. Expiry clears them without a punishment.
         data.clearRequest(day + 1);
@@ -88,6 +89,7 @@ public final class TownRequestService {
         costs.forEach((item, amount) -> com.example.mcatowns.util.InventoryHelper.remove(player.getInventory(), item, amount));
         data.addProsperity(request.prosperityReward());
         data.addTownTokens(request.tokenReward());
+        data.addBevelRewards(request.bevelReward());
         data.clearRequest(day + 1);
         TownTokenService.claimPending(player, data);
         player.sendMessage(net.minecraft.text.Text.literal("Community request completed."), false);
@@ -132,7 +134,19 @@ public final class TownRequestService {
         selected.requirements().forEach((id, count) -> requirements.put(id, count * scale));
         TownRequest.Type type = important ? TownRequest.Type.IMPORTANT : TownRequest.Type.ROUTINE;
         return new TownRequest(selected.id(), selected.name(), type, requirements, day + (important ? 3 : 2),
-                important ? 4 : 2, important ? 5 : 2);
+                important ? 4 : 2, important ? 5 : 2,
+                moneyReward(data.getTownRank(), selected.id(), important));
+    }
+
+    /** Provisional prices: early founders receive a small coin reward from each request;
+     * later material supply and important requests supplement their town tokens. */
+    static int moneyReward(TownRank rank, String templateId, boolean important) {
+        if (important) return 3;
+        if (rank == TownRank.UNRANKED || rank == TownRank.CAMP) return 1;
+        return switch (templateId) {
+            case "timber", "stone", "coal" -> 1;
+            default -> 0;
+        };
     }
 
     private static StorehouseBlockEntity findStorehouse(ServerWorld world, TownSavedData data) {

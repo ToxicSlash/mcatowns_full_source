@@ -21,4 +21,14 @@ public final class TownMoney {
     }
     public static Item feeCoin() { return resolve(MCATownsConfig.get().currencyItemId); }
     public static Item treasuryCoin() { return resolve("numismatics:bevel"); }
+
+    /** Fixed coin identity; a fee denomination config change cannot revalue earned rewards. */
+    static void claimPendingRewards(net.minecraft.server.network.ServerPlayerEntity player, TownSavedData data) {
+        if (data.getPendingBevelRewards() <= 0
+                || !PlayerTownRegistry.get(player.getServerWorld()).isOwner(data.getTownId(), player)) return;
+        int delivered = com.example.mcatowns.util.InventoryHelper.give(player, treasuryCoin(), data.getPendingBevelRewards());
+        data.acknowledgeBevelDelivery(delivered);
+        if (delivered > 0) player.sendMessage(net.minecraft.text.Text.translatable("text.mcatowns.money_claimed", delivered), true);
+        if (data.getPendingBevelRewards() > 0) player.sendMessage(net.minecraft.text.Text.translatable("text.mcatowns.money_pending", data.getPendingBevelRewards()), true);
+    }
 }
