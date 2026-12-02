@@ -109,9 +109,6 @@ public class BarracksScreenHandler extends ScreenHandler {
     public void sendSearchForHires() { ModNetworking.sendSearchGuardHire(pos); }
 
     private static Item currencyItem() {
-        Identifier configured = Identifier.tryParse(MCATownsConfig.get().currencyItemId);
-        Identifier fallback = new Identifier("minecraft", "emerald");
-        return configured != null && Registries.ITEM.containsId(configured)
-                ? Registries.ITEM.get(configured) : Registries.ITEM.get(fallback);
+        return com.example.mcatowns.town.TownMoney.feeCoin();
     }
 }

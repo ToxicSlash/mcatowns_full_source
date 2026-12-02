@@ -10,6 +10,7 @@ public final class InventoryHelper {
     }
 
     public static int count(PlayerInventory inventory, Item item) {
+        if (item == null) return 0;
         int total = 0;
         for (int slot = 0; slot < inventory.size(); slot++) {
             ItemStack stack = inventory.getStack(slot);
@@ -21,7 +22,8 @@ public final class InventoryHelper {
     }
 
     public static int remove(PlayerInventory inventory, Item item, int amount) {
-        int remaining = Math.max(0, amount);
+        if (item == null || amount <= 0) return 0;
+        int remaining = amount;
         for (int slot = 0; slot < inventory.size() && remaining > 0; slot++) {
             ItemStack stack = inventory.getStack(slot);
             if (!stack.isOf(item)) {
@@ -38,20 +40,26 @@ public final class InventoryHelper {
         return removed;
     }
 
+    /** Insert only into actual main inventory capacity; caller retains overflow. */
     public static int give(ServerPlayerEntity player, Item item, int amount) {
-        int remaining = Math.max(0, amount);
-        int given = 0;
-        while (remaining > 0) {
-            int count = Math.min(item.getMaxCount(), remaining);
-            ItemStack stack = new ItemStack(item, count);
-            player.giveItemStack(stack);
-            int inserted = count - stack.getCount();
-            given += inserted;
-            remaining -= inserted;
-            if (inserted < count) {
-                break;
+        if (item == null || amount <= 0) return 0;
+        PlayerInventory inventory = player.getInventory();
+        ItemStack sample = new ItemStack(item);
+        int remaining = amount;
+        for (int pass = 0; pass < 2 && remaining > 0; pass++) {
+            for (int slot = 0; slot < inventory.main.size() && remaining > 0; slot++) {
+                ItemStack existing = inventory.getStack(slot);
+                if (pass == 0 && (existing.isEmpty() || !ItemStack.canCombine(existing, sample))) continue;
+                if (pass == 1 && !existing.isEmpty()) continue;
+                int added = Math.min(remaining, item.getMaxCount() - existing.getCount());
+                if (added <= 0) continue;
+                if (existing.isEmpty()) inventory.setStack(slot, new ItemStack(item, added));
+                else existing.increment(added);
+                remaining -= added;
             }
         }
+        int given = amount - remaining;
+        if (given > 0) inventory.markDirty();
         return given;
     }
 }

@@ -45,8 +45,7 @@ public final class TownBuildingService {
     }
 
     private static Item configuredCurrency() {
-        Identifier id = Identifier.tryParse(MCATownsConfig.get().currencyItemId);
-        return id != null && Registries.ITEM.containsId(id) ? Registries.ITEM.get(id) : Items.EMERALD;
+        return TownMoney.feeCoin();
     }
 
     public static void register(ServerPlayerEntity player, String type) {
@@ -83,9 +82,7 @@ public final class TownBuildingService {
                     infrastructureShortage(data, definition)), true);
             return;
         }
-        Identifier currencyId = Identifier.tryParse(MCATownsConfig.get().currencyItemId);
-        Item currency = currencyId != null && Registries.ITEM.containsId(currencyId)
-                ? Registries.ITEM.get(currencyId) : Registries.ITEM.get(new Identifier("minecraft", "emerald"));
+        Item currency = configuredCurrency();
         if (!player.getAbilities().creativeMode
                 && (TownTokenService.count(player.getInventory(), data) < definition.registrationTokens()
                 || InventoryHelper.count(player.getInventory(), currency) < definition.registrationCurrency())) {

@@ -23,14 +23,14 @@ public final class TreasuryActions {
             return;
         }
 
-        int emeraldsInInventory = InventoryHelper.count(player.getInventory(), Items.EMERALD);
+        int emeraldsInInventory = InventoryHelper.count(player.getInventory(), com.example.mcatowns.town.TownMoney.treasuryCoin());
         if (emeraldsInInventory <= 0) {
             player.sendMessage(Text.translatable("text.mcatowns.no_emeralds"), true);
             return;
         }
 
         int toDeposit = Math.min(capacity, emeraldsInInventory);
-        int removed = InventoryHelper.remove(player.getInventory(), Items.EMERALD, toDeposit);
+        int removed = InventoryHelper.remove(player.getInventory(), com.example.mcatowns.town.TownMoney.treasuryCoin(), toDeposit);
         if (removed <= 0) {
             player.sendMessage(Text.translatable("text.mcatowns.no_emeralds"), true);
             return;
@@ -54,7 +54,7 @@ public final class TreasuryActions {
             return;
         }
 
-        int given = InventoryHelper.give(player, Items.EMERALD, amount);
+        int given = InventoryHelper.give(player, com.example.mcatowns.town.TownMoney.treasuryCoin(), amount);
         if (given <= 0) {
             player.sendMessage(Text.translatable("text.mcatowns.inventory_full"), true);
             return;

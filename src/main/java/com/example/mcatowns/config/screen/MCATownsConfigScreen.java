@@ -68,8 +68,8 @@ public final class MCATownsConfigScreen {
                 .setMax(10)
                 .setSaveConsumer(v -> draft.prosperityDecayPerDay = v)
                 .build());
-        progression.addEntry(entries.startStrField(Text.literal("Currency Item ID"), draft.currencyItemId)
-                .setDefaultValue("minecraft:emerald")
+        progression.addEntry(entries.startStrField(Text.literal("Numismatics fee coin ID"), draft.currencyItemId)
+                .setDefaultValue("numismatics:bevel")
                 .setSaveConsumer(v -> draft.currencyItemId = v)
                 .build());
         progression.addEntry(entries.startStrField(Text.literal("Great Essence Item ID (optional)"), draft.greatEssenceItemId)

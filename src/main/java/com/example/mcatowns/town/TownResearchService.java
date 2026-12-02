@@ -45,15 +45,18 @@ public final class TownResearchService {
         }
 
         MCATownsConfig config = MCATownsConfig.get();
-        Item currency = item(config.currencyItemId);
-        if (currency == null) currency = item("minecraft:emerald");
+        Item currency = TownMoney.feeCoin();
+        if (!player.getAbilities().creativeMode && research.currency() > 0 && currency == null) {
+            player.sendMessage(Text.literal("Create: Numismatics currency is unavailable."), true);
+            return;
+        }
         Item essence = config.greatEssenceItemId.isBlank() ? null : item(config.greatEssenceItemId);
         int essenceCost = essence == null ? 0 : research.greatEssence();
         // Configured currency/essence may share an item ID. Validate the
         // combined amount before unlocking anything or consuming resources.
         java.util.Map<Item, Integer> costs = new java.util.LinkedHashMap<>();
         costs.merge(ModItems.BLUEPRINT_SCRAP, research.scraps(), Integer::sum);
-        costs.merge(currency, research.currency(), Integer::sum);
+        if (currency != null && research.currency() > 0) costs.merge(currency, research.currency(), Integer::sum);
         if (essenceCost > 0) costs.merge(essence, essenceCost, Integer::sum);
         if (!player.getAbilities().creativeMode && (costs.entrySet().stream().anyMatch(entry ->
                 InventoryHelper.count(player.getInventory(), entry.getKey()) < entry.getValue())

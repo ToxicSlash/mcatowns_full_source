@@ -55,7 +55,7 @@ public class TreasuryScreenHandler extends ScreenHandler {
                 properties.set(TREASURY, data.getTreasury());
                 properties.set(CAP, data.getMaxTreasury());
             }
-            properties.set(PLAYER_EMERALDS, InventoryHelper.count(serverPlayer.getInventory(), Items.EMERALD));
+            properties.set(PLAYER_EMERALDS, InventoryHelper.count(serverPlayer.getInventory(), com.example.mcatowns.town.TownMoney.treasuryCoin()));
         }
         super.sendContentUpdates();
     }

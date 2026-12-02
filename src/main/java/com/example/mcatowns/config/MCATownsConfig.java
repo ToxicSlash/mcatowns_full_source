@@ -41,7 +41,7 @@ public class MCATownsConfig {
     public int mcaTaxContributionPercent = 100;
     public int foundedTownStartingProsperity = 10;
     public int prosperityDecayPerDay = 1;
-    public String currencyItemId = "minecraft:emerald";
+    public String currencyItemId = "numismatics:bevel";
     public String greatEssenceItemId = "";
     public int residentFriendshipHearts = 50;
     public int residentRecruitmentCost = 4;
@@ -135,7 +135,7 @@ public class MCATownsConfig {
         specialistRecruitmentCost = clamp(specialistRecruitmentCost, 0, 1024);
         guardRecruitmentCost = clamp(guardRecruitmentCost, 0, 1024);
         foodPerResidentPerDay = clamp(foodPerResidentPerDay, 0, 100);
-        if (currencyItemId == null || currencyItemId.isBlank()) currencyItemId = "minecraft:emerald";
+        if (!com.example.mcatowns.town.TownMoney.isCoinId(currencyItemId)) currencyItemId = "numismatics:bevel";
         if (greatEssenceItemId == null) greatEssenceItemId = "";
     }
 

@@ -189,8 +189,6 @@ public final class VillagerRecruitmentService {
     }
 
     private static Item currencyItem() {
-        Identifier id = Identifier.tryParse(MCATownsConfig.get().currencyItemId);
-        Identifier fallback = new Identifier("minecraft", "emerald");
-        return id != null && Registries.ITEM.containsId(id) ? Registries.ITEM.get(id) : Registries.ITEM.get(fallback);
+        return TownMoney.feeCoin();
     }
 }

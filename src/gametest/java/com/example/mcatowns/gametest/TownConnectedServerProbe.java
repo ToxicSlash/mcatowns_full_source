@@ -42,6 +42,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
     private int age;
     private int acknowledged;
     private Item crown;
+    private Item feeCoin;
     private String foundedTownId;
     private String foundedName;
     private int foundedTax;
@@ -83,6 +84,8 @@ public final class TownConnectedServerProbe implements ModInitializer {
                 if (phase.isEmpty()) {
                     crown = Registries.ITEM.get(new Identifier("numismatics", "crown"));
                     require(crown != Items.AIR, "Installed Numismatics crown missing");
+                    feeCoin = Registries.ITEM.get(new Identifier("numismatics", "bevel"));
+                    require(feeCoin != Items.AIR && feeCoin == com.example.mcatowns.town.TownMoney.feeCoin(), "Installed Bevel / configured currency missing");
                     require(MCAIntegration.isMcaLoaded(), "MCA absent");
                     player.changeGameMode(GameMode.SURVIVAL);
                     world.getGameRules().get(GameRules.RANDOM_TICK_SPEED).set(0, server);
@@ -103,7 +106,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     player.getInventory().selectedSlot = 0;
                     player.getInventory().setStack(0, new ItemStack(Registries.ITEM.get(new Identifier("mca", "blueprint"))));
                     player.getInventory().setStack(1, new ItemStack(ModItems.BLUEPRINT_SCRAP, 10));
-                    player.getInventory().setStack(2, new ItemStack(Items.EMERALD, 16));
+                    player.getInventory().setStack(2, new ItemStack(feeCoin, 16));
                     player.teleport(world, BASE.getX() + .5, BASE.getY(), BASE.getZ() + .5, 0, 0);
                     require(registry.getOwnedTown(player.getUuid()).isEmpty(), "Expected fresh owner");
                     advance("deny");
@@ -144,7 +147,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     advance("blocked_register");
                 } else if (phase.equals("blocked_register")) {
                     require(data.getRegisteredBuildings().isEmpty(), "Farm registered without community infrastructure");
-                    require(InventoryHelper.count(player.getInventory(), Items.EMERALD) == 16, "Blocked registration charged currency");
+                    require(InventoryHelper.count(player.getInventory(), feeCoin) == 16, "Blocked registration charged currency");
                     System.out.println("TOWN_CONNECTED_INFRASTRUCTURE_DENIED_OK");
                     player.teleport(world, CAMPFIRE.getX() + .5, CAMPFIRE.getY(), CAMPFIRE.getZ() - 1.5, 0, 25);
                     BlueprintSessionService.clear(player.getUuid());
@@ -159,7 +162,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                             && data.getRegisteredBuildings().get(0).type().equals("campfire"), "Campfire registration failed");
                     require(TownBuildingService.canAllocateInfrastructure(data, TownBuildingDefinition.get("farm")),
                             "Registered campfire did not unlock community capacity");
-                    require(InventoryHelper.count(player.getInventory(), Items.EMERALD) == 16 - campfirePrice(), "Campfire charged wrong currency");
+                    require(InventoryHelper.count(player.getInventory(), feeCoin) == 16 - campfirePrice(), "Campfire charged wrong currency");
                     System.out.println("TOWN_CONNECTED_CAMPFIRE_OK");
                     player.teleport(world, FARM.getX() + .5, FARM.getY(), FARM.getZ() + .5, 0, 0);
                     BlueprintSessionService.clear(player.getUuid());
@@ -175,7 +178,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     var farm = data.getRegisteredBuildings().stream().filter(x -> x.type().equals("farm")).findFirst().orElseThrow();
                     require(farm.type().equals("farm") && farm.cropState() == 18, "Farm count incorrect " + farm);
                     int price = TownBuildingDefinition.get("farm").registrationCurrency();
-                    require(InventoryHelper.count(player.getInventory(), Items.EMERALD) == 16 - campfirePrice() - price, "Wrong registration currency");
+                    require(InventoryHelper.count(player.getInventory(), feeCoin) == 16 - campfirePrice() - price, "Wrong registration currency");
                     System.out.println("TOWN_CONNECTED_REGISTER_OK " + farm.id());
                     player.teleport(world, FARM.getX() + 5.5, FARM.getY(), FARM.getZ() + 2.5, 0, 0);
                     BlueprintSessionService.clear(player.getUuid());
@@ -186,7 +189,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                 } else if (phase.equals("duplicate_register")) {
                     require(data.getRegisteredBuildings().size() == 2, "Connected farm registered twice");
                     int price = TownBuildingDefinition.get("farm").registrationCurrency();
-                    require(InventoryHelper.count(player.getInventory(), Items.EMERALD) == 16 - campfirePrice() - price, "Duplicate registration consumed currency");
+                    require(InventoryHelper.count(player.getInventory(), feeCoin) == 16 - campfirePrice() - price, "Duplicate registration consumed currency");
                     System.out.println("TOWN_CONNECTED_DUPLICATE_OK");
                     buildHouse(world);
                     player.teleport(world, HOUSE.getX() + 2.5, HOUSE.getY(), HOUSE.getZ() + 2.5, 0, 0);
@@ -216,7 +219,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     require(detected.enclosed() && detected.footprint().size() == 21,
                             "Wrong residence outline: " + detected.footprint().size() + " anchor=" + home.anchor());
                     require(data.getPopulationCapacity() >= 2, "Residence did not provide population capacity");
-                    require(InventoryHelper.count(player.getInventory(), Items.EMERALD) ==
+                    require(InventoryHelper.count(player.getInventory(), feeCoin) ==
                             16 - campfirePrice() - TownBuildingDefinition.get("farm").registrationCurrency()
                                     - TownBuildingDefinition.get("residence").registrationCurrency(), "Wrong residence currency");
                     System.out.println("TOWN_CONNECTED_RESIDENCE_OK " + home.id());
@@ -229,7 +232,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     advance("duplicate_home_register");
                 } else if (phase.equals("duplicate_home_register")) {
                     require(data.getRegisteredBuildings().size() == 3, "Same house was registered twice");
-                    require(InventoryHelper.count(player.getInventory(), Items.EMERALD) ==
+                    require(InventoryHelper.count(player.getInventory(), feeCoin) ==
                             16 - campfirePrice() - TownBuildingDefinition.get("farm").registrationCurrency()
                                     - TownBuildingDefinition.get("residence").registrationCurrency(), "Duplicate residence charged currency");
                     System.out.println("TOWN_CONNECTED_DUPLICATE_HOME_OK");
@@ -266,7 +269,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
             if (!Files.exists(shared.resolve("ack-" + phase)) || ++acknowledged < 30) return;
             require(!data.isBuildingUnlocked("inn") && com.example.mcatowns.town.TownTokenService.count(visitor.getInventory(), data) == researchTokens,
                     "Visitor unlocked or charged owner research");
-            require(InventoryHelper.count(visitor.getInventory(), Items.EMERALD) == 16
+            require(InventoryHelper.count(visitor.getInventory(), feeCoin) == 16
                     && InventoryHelper.count(visitor.getInventory(), ModItems.BLUEPRINT_SCRAP) == 10,
                     "Unauthorized research consumed visitor materials");
             require(data.unregisterBuilding(researchOffice.anchor())
@@ -288,7 +291,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
             visitor.getInventory().clear();
             visitor.getInventory().selectedSlot = 0;
             visitor.getInventory().setStack(0, new ItemStack(Registries.ITEM.get(new Identifier("mca", "blueprint"))));
-            visitor.getInventory().setStack(1, new ItemStack(Items.EMERALD, 16));
+            visitor.getInventory().setStack(1, new ItemStack(feeCoin, 16));
             visitor.getInventory().setStack(2, new ItemStack(crown));
             visitor.getInventory().setStack(3, new ItemStack(ModItems.BLUEPRINT_SCRAP, 10));
             visitor.teleport(world, BASE.getX() + .5, BASE.getY(), BASE.getZ() + .5, 0, 0);
@@ -302,7 +305,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
         require(data.getTownName().equals(foundedName) && data.getTaxRate() == foundedTax, "Visitor changed town name or tax");
         require(data.getRegisteredBuildings().stream().map(RegisteredTownBuilding::id)
                 .collect(java.util.stream.Collectors.toSet()).equals(foundedBuildings), "Visitor changed town buildings");
-        require(InventoryHelper.count(visitor.getInventory(), Items.EMERALD) == 16
+        require(InventoryHelper.count(visitor.getInventory(), feeCoin) == 16
                 && InventoryHelper.count(visitor.getInventory(), crown) == 1
                 && InventoryHelper.count(visitor.getInventory(), ModItems.BLUEPRINT_SCRAP) == 10, "Rejected visitor action charged currency");
         require(!BlueprintSessionService.get(visitor).inspectionPassed(), "Unauthorized inspection succeeded");
@@ -417,7 +420,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
         recruit.refreshPositionAndAngles(BASE.getX() + 2.5, BASE.getY(), BASE.getZ() + 2.5, 0, 0);
         require(world.spawnEntity(recruit) && MCAIntegration.supportsRecruitment(recruit), "MCA recruit lacks residency support");
         player.teleport(world, BASE.getX() + .5, BASE.getY(), BASE.getZ() + .5, 0, 0);
-        player.getInventory().setStack(2, new ItemStack(Items.EMERALD, recruitmentCost));
+        player.getInventory().setStack(2, new ItemStack(feeCoin, recruitmentCost));
         Files.writeString(shared.resolve("recruit-npc"), recruit.getUuid().toString());
     }
 
@@ -429,7 +432,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
         switch (phase) {
             case "recruit_blocked" -> {
                 require(!data.getResidents().contains(id)
-                        && InventoryHelper.count(player.getInventory(), Items.EMERALD) == recruitmentCost
+                        && InventoryHelper.count(player.getInventory(), feeCoin) == recruitmentCost
                         && recruit.getBrain().getOptionalMemory(homeMemory).isEmpty(),
                         "Blocked residence allowed recruitment or consumed currency");
                 require(data.replaceBuilding(recruitResidence), "Restore registered residence");
@@ -438,19 +441,19 @@ public final class TownConnectedServerProbe implements ModInitializer {
             }
             case "recruit_buy" -> {
                 require(data.getResidents().contains(id) && !data.getSpecialists().containsKey(id)
-                        && InventoryHelper.count(player.getInventory(), Items.EMERALD) == 0,
+                        && InventoryHelper.count(player.getInventory(), feeCoin) == 0,
                         "Real resident recruitment did not commit once");
                 var home = recruit.getBrain().getOptionalMemory(homeMemory).orElseThrow();
                 require(home.getDimension().equals(world.getRegistryKey()) && home.getPos().equals(bed)
                         && !MCAIntegration.hasAvailableHome(world, bed),
                         "Recruitment did not reserve exact registered bed");
                 player.teleport(world, recruit.getX(), recruit.getY(), recruit.getZ(), 0, 0);
-                player.getInventory().setStack(2, new ItemStack(Items.EMERALD, recruitmentCost));
+                player.getInventory().setStack(2, new ItemStack(feeCoin, recruitmentCost));
                 advance("recruit_repeat");
             }
             case "recruit_repeat" -> {
                 require(data.getResidents().contains(id) && data.getResidents().size() == 1
-                        && InventoryHelper.count(player.getInventory(), Items.EMERALD) == recruitmentCost,
+                        && InventoryHelper.count(player.getInventory(), feeCoin) == recruitmentCost,
                         "Duplicate recruitment charged or duplicated resident");
                 // Remove fixture-only resident and return its native bed ticket before the research test.
                 recruit.releaseTicketFor(homeMemory);
@@ -471,10 +474,10 @@ public final class TownConnectedServerProbe implements ModInitializer {
     private void prepareResearch(ServerPlayerEntity player, TownSavedData data) throws Exception {
         var world = player.getServerWorld();
         var config = com.example.mcatowns.config.MCATownsConfig.get();
-        require("minecraft:emerald".equals(config.currencyItemId), "Research fixture expects emerald currency");
+        require("numismatics:bevel".equals(config.currencyItemId), "Research fixture expects Numismatics currency");
         previousEssenceItem = config.greatEssenceItemId;
         // Deliberately overlap costs to exercise the combined payment check.
-        config.greatEssenceItemId = "minecraft:emerald";
+        config.greatEssenceItemId = "numismatics:bevel";
         var officePos = BASE.add(2, 0, 4);
         var storePos = BASE.add(4, 0, 4);
         researchOffice = new RegisteredTownBuilding(java.util.UUID.randomUUID(), "civic_office", 1,
@@ -498,7 +501,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
         Files.writeString(shared.resolve("research-npc"), architect.getUuid().toString());
         player.teleport(world, BASE.getX() + .5, BASE.getY(), BASE.getZ() + .5, 0, 0);
         player.getInventory().setStack(1, new ItemStack(ModItems.BLUEPRINT_SCRAP, 3));
-        player.getInventory().setStack(2, new ItemStack(Items.EMERALD, 11));
+        player.getInventory().setStack(2, new ItemStack(feeCoin, 11));
         data.addTownTokens(20);
         com.example.mcatowns.town.TownTokenService.claimPending(player, data);
         require(data.getPendingTownTokens() == 0, "Token reward not delivered");
@@ -511,7 +514,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
     private void assertResearchUnchanged(ServerPlayerEntity player, TownSavedData data, int emeralds) {
         require(!data.isBuildingUnlocked("park") && com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data) == researchTokens
                 && InventoryHelper.count(player.getInventory(), ModItems.BLUEPRINT_SCRAP) == 3
-                && InventoryHelper.count(player.getInventory(), Items.EMERALD) == emeralds,
+                && InventoryHelper.count(player.getInventory(), feeCoin) == emeralds,
                 "Rejected research changed unlock or payment at " + phase);
     }
 
@@ -528,25 +531,25 @@ public final class TownConnectedServerProbe implements ModInitializer {
             case "research_blocked" -> {
                 assertResearchUnchanged(player, data, 11);
                 data.replaceBuilding(researchOffice.withStatus(BuildingStatus.UNDERSTAFFED));
-                player.getInventory().setStack(2, new ItemStack(Items.EMERALD, 10));
+                player.getInventory().setStack(2, new ItemStack(feeCoin, 10));
                 advance("research_cost");
             }
             case "research_cost" -> {
                 assertResearchUnchanged(player, data, 10);
-                player.getInventory().setStack(2, new ItemStack(Items.EMERALD, 11));
+                player.getInventory().setStack(2, new ItemStack(feeCoin, 11));
                 advance("research_buy");
             }
             case "research_buy" -> {
                 require(data.isBuildingUnlocked("park") && com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data) == researchTokens - 3
                         && InventoryHelper.count(player.getInventory(), ModItems.BLUEPRINT_SCRAP) == 0
-                        && InventoryHelper.count(player.getInventory(), Items.EMERALD) == 0,
+                        && InventoryHelper.count(player.getInventory(), feeCoin) == 0,
                         "Research did not unlock or charge exact combined price");
                 advance("research_repeat");
             }
             case "research_repeat" -> {
                 require(data.isBuildingUnlocked("park") && com.example.mcatowns.town.TownTokenService.count(player.getInventory(), data) == researchTokens - 3
                         && InventoryHelper.count(player.getInventory(), ModItems.BLUEPRINT_SCRAP) == 0
-                        && InventoryHelper.count(player.getInventory(), Items.EMERALD) == 0,
+                        && InventoryHelper.count(player.getInventory(), feeCoin) == 0,
                         "Repeat research charged or changed unlock");
                 com.example.mcatowns.config.MCATownsConfig.get().greatEssenceItemId = previousEssenceItem;
                 require(data.unregisterBuilding(researchOffice.anchor())

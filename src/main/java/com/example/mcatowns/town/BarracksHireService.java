@@ -84,7 +84,7 @@ public final class BarracksHireService {
         }
 
         barracks.startSearch(world.getTime() + SEARCH_DURATION_TICKS, player.getUuid(), context.townId(),
-                Registries.ITEM.getId(currency).toString(), cost);
+                currency == null ? "numismatics:bevel" : Registries.ITEM.getId(currency).toString(), cost);
         player.sendMessage(Text.literal("Searching for hires... a guard will arrive in 60 seconds."), false);
     }
 
@@ -170,16 +170,16 @@ public final class BarracksHireService {
     }
 
     private static Item currencyItem() {
-        Identifier configured = Identifier.tryParse(MCATownsConfig.get().currencyItemId);
-        Identifier fallback = new Identifier("minecraft", "emerald");
-        return configured != null && Registries.ITEM.containsId(configured)
-                ? Registries.ITEM.get(configured) : Registries.ITEM.get(fallback);
+        return TownMoney.feeCoin();
     }
 
     private static void refund(ServerWorld world, BlockPos pos, UUID playerId, String currencyId, int cost) {
         if (cost <= 0) return;
         Identifier id = Identifier.tryParse(currencyId);
-        if (id == null || !Registries.ITEM.containsId(id)) id = new Identifier("minecraft", "emerald");
+        if (id == null || !Registries.ITEM.containsId(id)) {
+            com.example.mcatowns.MCATowns.LOGGER.warn("Cannot refund missing guard-hire currency {} ({} items)", currencyId, cost);
+            return;
+        }
         Item currency = Registries.ITEM.get(id);
         ServerPlayerEntity player = playerId == null ? null : world.getServer().getPlayerManager().getPlayer(playerId);
         if (player != null) {
