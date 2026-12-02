@@ -15,7 +15,10 @@ public record VillagerTownView(
         boolean employed,
         boolean canInvite,
         int recruitmentCost,
-        List<ResearchOption> research
+        List<ResearchOption> research,
+        int specialistLevel,
+        int homeTier,
+        int workplaceTier
 ) {
     public void write(PacketByteBuf buf) {
         buf.writeUuid(villagerId);
@@ -27,12 +30,31 @@ public record VillagerTownView(
         buf.writeBoolean(canInvite);
         buf.writeVarInt(recruitmentCost);
         buf.writeCollection(research, (packet, option) -> option.write(packet));
+        buf.writeVarInt(specialistLevel);
+        buf.writeVarInt(homeTier);
+        buf.writeVarInt(workplaceTier);
     }
 
     public static VillagerTownView read(PacketByteBuf buf) {
-        return new VillagerTownView(buf.readUuid(), buf.readString(64), buf.readVarInt(), buf.readString(32),
-                buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readVarInt(),
-                buf.readCollection(ArrayList::new, ResearchOption::read));
+        UUID id = buf.readUuid();
+        String name = buf.readString(64);
+        int hearts = buf.readVarInt();
+        String specialist = buf.readString(32);
+        boolean introduced = buf.readBoolean(), employed = buf.readBoolean(), invite = buf.readBoolean();
+        int cost = buf.readVarInt();
+        int size = buf.readVarInt();
+        if (size < 0 || size > 64) throw new IllegalArgumentException("Invalid specialist research count");
+        List<ResearchOption> research = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) research.add(ResearchOption.read(buf));
+        // Append-only extension; older snapshots remain readable.
+        int level = employed && !specialist.isBlank() ? 1 : 0, home = 0, workplace = 0;
+        if (buf.isReadable()) {
+            level = Math.max(0, buf.readVarInt());
+            home = Math.max(0, Math.min(3, buf.readVarInt()));
+            workplace = Math.max(0, Math.min(3, buf.readVarInt()));
+        }
+        return new VillagerTownView(id, name, hearts, specialist, introduced, employed, invite,
+                cost, List.copyOf(research), level, home, workplace);
     }
 
     public record ResearchOption(String id, String name, boolean unlocked, int scraps, int essence,

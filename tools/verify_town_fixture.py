@@ -8,6 +8,9 @@ manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
 jars = {p.name: p for p in (root / "jars").glob("*.jar")}
 assert set(jars) == set(manifest["jars"]), "Fixture file set differs"
 assert "mca" in manifest["roots"], "MCA absent"
+assert "modernfix" in manifest["roots"], "Required supported ModernFix baseline absent"
+assert any(v["id"] == "modernfix" and v["version"] == "5.25.2+mc1.20.1"
+           for v in manifest["jars"].values()), "Pinned ModernFix version absent"
 for name, p in jars.items():
     with p.open("rb") as f:
         assert hashlib.file_digest(f, "sha256").hexdigest() == manifest["jars"][name]["sha256"], name

@@ -35,7 +35,16 @@ def execute(command, cwd, log, timeout):
     with log.open("w", encoding="utf-8") as output:
         proc = subprocess.Popen(command, cwd=cwd, stdout=output, stderr=subprocess.STDOUT)
         try:
-            if proc.wait(timeout=timeout):
+            deadline = time.monotonic() + timeout
+            while proc.poll() is None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(command, timeout)
+                try:
+                    proc.wait(timeout=min(15, remaining))
+                except subprocess.TimeoutExpired:
+                    print("TOWN_FIXTURE_HEARTBEAT", log.name, "seconds remaining", int(remaining), flush=True)
+            if proc.returncode:
                 raise RuntimeError("Fixture process failed")
         finally:
             if proc.poll() is None:

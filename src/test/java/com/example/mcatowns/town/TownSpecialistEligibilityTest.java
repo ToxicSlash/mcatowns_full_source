@@ -27,6 +27,38 @@ class TownSpecialistEligibilityTest {
     }
 
     @Test
+    void specialistProgressionAndExactHomePersistIndependentlyOfBuildingTier() {
+        var data = TownSavedData.create();
+        data.setProgressionCapacities(4, 0);
+        var worker = UUID.randomUUID();
+        assertTrue(data.addSpecialist(worker, "architect"));
+        assertEquals(1, data.getSpecialistLevel(worker));
+        var bed = new BlockPos(1, 64, 1);
+        var home = new RegisteredTownBuilding(UUID.randomUUID(), "residence", 3, bed, bed, bed,
+                BuildingStatus.ACTIVE, 50, List.of(), 0, 0);
+        assertTrue(data.registerBuilding(home));
+        data.setBuildingFootprint(home.id(), List.of(bed));
+        assertFalse(data.setSpecialistHome(worker, home.id(), bed.east()));
+        assertTrue(data.setSpecialistHome(worker, home.id(), bed));
+        assertEquals(1, data.getSpecialistLevel(worker));
+        assertTrue(data.advanceSpecialistLevel(worker, 1));
+        assertFalse(data.advanceSpecialistLevel(worker, 1));
+        var saved = data.writeNbt(new net.minecraft.nbt.NbtCompound());
+        var restored = TownSavedData.fromNbt(saved);
+        assertEquals(2, restored.getSpecialistLevel(worker));
+        assertEquals(new TownSavedData.SpecialistHome(home.id(), bed), restored.getSpecialistHome(worker));
+        assertTrue(restored.unregisterBuilding(bed));
+        assertNull(restored.getSpecialistHome(worker));
+        assertEquals(2, restored.getSpecialistLevel(worker));
+        restored.removeResident(worker);
+        assertEquals(0, restored.getSpecialistLevel(worker));
+        assertFalse(restored.advanceSpecialistLevel(worker, 2));
+        // Old specialist NBT without a level remains T1.
+        saved.getList("TownSpecialists", net.minecraft.nbt.NbtElement.COMPOUND_TYPE).getCompound(0).remove("Level");
+        assertEquals(1, TownSavedData.fromNbt(saved).getSpecialistLevel(worker));
+    }
+
+    @Test
     void existingSpecialistResearchUsesSavedRoleAndAValidMatchingWorkplace() {
         var data = TownSavedData.create();
         data.setProgressionCapacities(4, 0);

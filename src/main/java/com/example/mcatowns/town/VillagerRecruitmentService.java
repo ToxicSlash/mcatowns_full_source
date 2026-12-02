@@ -46,8 +46,39 @@ public final class VillagerRecruitmentService {
                             data.isBuildingUnlocked(definition.buildingId()), definition.scraps(), definition.greatEssence(),
                             definition.currency(), definition.townTokens());
                 }).toList() : List.of();
+        int level = data.getSpecialistLevel(id);
+        int homeTier = 0;
+        int workplaceTier = 0;
+        if (level > 0 && specialist != null) {
+            var home = data.getSpecialistHome(id);
+            var nativeHome = villager.getBrain().getOptionalMemory(net.minecraft.entity.ai.brain.MemoryModuleType.HOME);
+            // Older hires have no recorded residence. Resolve only their exact
+            // actual native bed against saved registered geometry, on demand.
+            if (home == null && nativeHome.filter(pos -> pos.getDimension().equals(player.getServerWorld().getRegistryKey())).isPresent()) {
+                var bed = nativeHome.get().getPos();
+                for (var building : data.getRegisteredBuildings()) {
+                    if (data.setSpecialistHome(id, building.id(), bed)) break;
+                }
+                home = data.getSpecialistHome(id);
+            }
+            if (home != null && nativeHome.filter(pos -> pos.getDimension().equals(player.getServerWorld().getRegistryKey())
+                    && pos.getPos().equals(homeBed(data, id))).isPresent()) {
+                for (var building : data.getRegisteredBuildings()) {
+                    if (building.id().equals(home.buildingId()) && usable(building)
+                            && data.getBuildingFootprint(building.id()).contains(home.bed())) {
+                        homeTier = building.tier();
+                        break;
+                    }
+                }
+            }
+            var workplace = TownWorkforceSystem.assignedBuilding(data, id);
+            if (workplace != null && specialist.workplace().equals(workplace.type()) && usable(workplace)) {
+                workplaceTier = workplace.tier();
+            }
+        }
         ModNetworking.openVillagerTown(player, new VillagerTownView(villager.getUuid(), villager.getDisplayName().getString(),
-                hearts, specialist == null ? "" : specialist.displayName(), introduced, employed, canInvite, cost, research));
+                hearts, specialist == null ? "" : specialist.displayName(), introduced, employed, canInvite, cost, research,
+                level, homeTier, workplaceTier));
     }
 
     public static void recruit(ServerPlayerEntity player, UUID villagerId) {
@@ -76,6 +107,11 @@ public final class VillagerRecruitmentService {
         }
         boolean added = specialist == null ? data.addResident(villagerId) : data.addSpecialist(villagerId, specialist.id());
         if (!added) return;
+        if (specialist != null) {
+            // Persist the exact registered residence, not a free-floating home tier.
+            data.setBuildingFootprint(home.buildingId(), home.footprint());
+            data.setSpecialistHome(villagerId, home.buildingId(), home.bed());
+        }
         if (!player.getAbilities().creativeMode) InventoryHelper.remove(player.getInventory(), currency, cost);
         data.setPopulation(data.getResidents().size());
         TownWorkforceSystem.refresh(data);
@@ -88,7 +124,19 @@ public final class VillagerRecruitmentService {
                 && player.squaredDistanceTo(villager) <= 36.0;
     }
 
-    private record RecruitmentHome(net.minecraft.util.math.BlockPos bed, net.minecraft.util.math.BlockPos landing) { }
+    private static boolean usable(RegisteredTownBuilding building) {
+        return building.status() != BuildingStatus.NEEDS_INSPECTION
+                && building.status() != BuildingStatus.INFRASTRUCTURE_BLOCKED;
+    }
+
+    private static net.minecraft.util.math.BlockPos homeBed(TownSavedData data, UUID id) {
+        var home = data.getSpecialistHome(id);
+        return home == null ? null : home.bed();
+    }
+
+    private record RecruitmentHome(UUID buildingId, net.minecraft.util.math.BlockPos bed,
+                                   net.minecraft.util.math.BlockPos landing,
+                                   List<net.minecraft.util.math.BlockPos> footprint) { }
 
     private static boolean alreadyResidentElsewhere(ServerPlayerEntity player, TownContext own, UUID id) {
         var world = player.getServerWorld();
@@ -119,7 +167,7 @@ public final class VillagerRecruitmentService {
                             || !world.getBlockState(landing.down()).isSolidBlock(world, landing.down())) continue;
                     var box = villager.getBoundingBox().offset(landing.getX() + .5 - villager.getX(),
                             landing.getY() - villager.getY(), landing.getZ() + .5 - villager.getZ());
-                    if (world.isSpaceEmpty(villager, box)) return new RecruitmentHome(bed, landing);
+                    if (world.isSpaceEmpty(villager, box)) return new RecruitmentHome(building.id(), bed, landing, footprint);
                 }
             }
         }

@@ -12,6 +12,8 @@ public class VillagerTownScreen extends Screen {
     private static final int WIDTH = 330;
     private static final int HEIGHT = 240;
     private final VillagerTownView view;
+    private boolean store;
+    private boolean specialistScreen() { return view.employed() && !view.specialist().isBlank(); }
 
     public VillagerTownScreen(VillagerTownView view) {
         super(Text.literal(view.name()));
@@ -30,12 +32,21 @@ public class VillagerTownScreen extends Screen {
                     .build();
             invite.active = view.canInvite();
             addDrawableChild(invite);
-        } else {
+        } else if (specialistScreen()) {
+            var speciality = ButtonWidget.builder(Text.literal("Speciality"), ignored -> selectTab(false))
+                    .dimensions(left + 14, top + 96, 148, 20).build();
+            speciality.active = store;
+            addDrawableChild(speciality);
+            var shop = ButtonWidget.builder(Text.literal("Store"), ignored -> selectTab(true))
+                    .dimensions(left + 168, top + 96, 148, 20).build();
+            shop.active = !store;
+            addDrawableChild(shop);
+            if (store) return;
             for (int i = 0; i < view.research().size(); i++) {
                 var research = view.research().get(i);
                 ButtonWidget button = ButtonWidget.builder(Text.literal(research.name() + (research.unlocked() ? " ✓" : "")),
                                 ignored -> ModNetworking.sendResearch(view.villagerId(), research.id()))
-                        .dimensions(left + 14 + (i % 2) * 154, top + 95 + (i / 2) * 29, 148, 20)
+                        .dimensions(left + 14 + (i % 2) * 154, top + 124 + (i / 2) * 25, 148, 20)
                         .tooltip(Tooltip.of(Text.literal("Cost: " + research.scraps() + " Scraps, "
                                 + research.essence() + " Great Essence, " + research.currency()
                                 + " Currency, " + research.tokens() + " Town Tokens"))).build();
@@ -44,6 +55,15 @@ public class VillagerTownScreen extends Screen {
             }
         }
     }
+
+    private void selectTab(boolean openStore) {
+        if (store == openStore) return;
+        store = openStore;
+        clearChildren();
+        init();
+    }
+
+    private static String tierLabel(int tier) { return tier == 0 ? "Unavailable" : "T" + tier; }
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
@@ -58,6 +78,14 @@ public class VillagerTownScreen extends Screen {
         if (!view.specialist().isBlank()) context.drawTextWithShadow(textRenderer,
                 Text.literal("Introductions: " + (view.introductionsComplete() ? "Complete" : "Incomplete")), left + 16, top + 73, 0xFFFFFF);
         if (view.employed()) context.drawTextWithShadow(textRenderer, Text.literal("Town status: Employed"), left + 190, top + 42, 0x80D080);
+        if (specialistScreen()) {
+            context.drawTextWithShadow(textRenderer, Text.literal("Level " + view.specialistLevel()), left + 190, top + 58, 0xFFFFFF);
+            context.drawTextWithShadow(textRenderer, Text.literal("Home: " + tierLabel(view.homeTier())
+                    + "  |  Work: " + tierLabel(view.workplaceTier())), left + 16, top + 84, 0xD0D0D0);
+            if (store) context.drawCenteredTextWithShadow(textRenderer, Text.literal("No store offers available yet"), width / 2, top + 150, 0xC0C0C0);
+            else if (view.research().isEmpty()) context.drawCenteredTextWithShadow(textRenderer,
+                    Text.literal("No speciality services available yet"), width / 2, top + 150, 0xC0C0C0);
+        }
         super.render(context, mouseX, mouseY, delta);
     }
 }

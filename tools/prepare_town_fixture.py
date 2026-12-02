@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import zipfile
+import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "town-desktop-inputs"
@@ -114,11 +115,47 @@ def resolve_closure(records, roots):
     return chosen
 
 
+def pinned_modernfix():
+    # Shared ADADV approved reduced fixture version. Cache immutable download
+    # outside the live pack; verify Modrinth SHA-512 and exact Fabric metadata.
+    version_id = "rPmgLeZC"
+    request = urllib.request.Request("https://api.modrinth.com/v2/version/" + version_id,
+            headers={"User-Agent": "ToxicSlash/ADADV-town-fixture"})
+    with urllib.request.urlopen(request, timeout=45) as response:
+        version = json.load(response)
+    if (version["id"] != version_id or version["project_id"] != "nmDcB62a"
+            or "fabric" not in version["loaders"] or "1.20.1" not in version["game_versions"]):
+        raise RuntimeError("Unexpected pinned ModernFix version metadata")
+    entry = next(f for f in version["files"] if f["primary"])
+    cache = Path(os.environ["RUNNER_TEMP"]) / "adadv-pinned-mods" / version_id
+    cache.mkdir(parents=True, exist_ok=True)
+    jar = cache / Path(entry["filename"]).name
+    def valid(path):
+        if not path.is_file():
+            return False
+        with path.open("rb") as f:
+            return hashlib.file_digest(f, "sha512").hexdigest() == entry["hashes"]["sha512"]
+    if not valid(jar):
+        temp = jar.with_suffix(".download")
+        with urllib.request.urlopen(entry["url"], timeout=90) as response, temp.open("wb") as output:
+            shutil.copyfileobj(response, output)
+        if not valid(temp):
+            temp.unlink(missing_ok=True)
+            raise RuntimeError("ModernFix SHA-512 mismatch")
+        temp.replace(jar)
+    meta = metadata(jar)
+    if meta.get("id") != "modernfix" or meta.get("version") != "5.25.2+mc1.20.1":
+        raise RuntimeError("Unexpected ModernFix jar metadata: " + str(meta.get("version")))
+    return jar
+
 def main():
     records = [(p, metadata(p)) for p in discover()]
+    modernfix = pinned_modernfix()
+    records = [(p, m) for p, m in records if m.get("id") != "modernfix"]
+    records.append((modernfix, metadata(modernfix)))
     records = [(p, m) for p, m in records if m and m.get("environment") != "client"
                and m.get("id") not in {"automodpack", "mcatowns"}]
-    roots = {"mca", "fabric-api"} | {m["id"] for _, m in records if m["id"] in OPTIONAL}
+    roots = {"mca", "fabric-api", "modernfix"} | {m["id"] for _, m in records if m["id"] in OPTIONAL}
     for required in ("unloadedactivity", "guardvillagers"):
         if required not in roots:
             raise RuntimeError("Installed " + required + " is required for the compatibility fixture")

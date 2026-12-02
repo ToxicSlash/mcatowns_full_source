@@ -10,7 +10,7 @@ import net.minecraft.world.PersistentState;
 import java.util.*;
 
 public class TownSavedData extends PersistentState {
-    private static final int DATA_VERSION = 3;
+    private static final int DATA_VERSION = 4;
     public static final int MAX_BUILDING_FOOTPRINT = 2048;
     private static final int MAX_SAVED_BUILDINGS = 256;
     private static final int MAX_SAVED_WORKERS_PER_BUILDING = 16;
@@ -85,6 +85,16 @@ public class TownSavedData extends PersistentState {
     private final Set<String> researchUnlocks = new HashSet<>();
     private final Set<UUID> residents = new HashSet<>();
     private final Map<UUID, String> specialists = new HashMap<>();
+    // Only non-default levels and explicit home assignments need extra storage.
+    private final Map<UUID, Integer> specialistLevels = new HashMap<>();
+    private final Map<UUID, SpecialistHome> specialistHomes = new HashMap<>();
+
+    public record SpecialistHome(UUID buildingId, BlockPos bed) {
+        public SpecialistHome {
+            Objects.requireNonNull(buildingId);
+            bed = Objects.requireNonNull(bed).toImmutable();
+        }
+    }
     private long lastProgressionDay = -1L;
     private TownRequest activeRequest;
     private long nextRequestDay = 0L;
@@ -220,7 +230,15 @@ public class TownSavedData extends PersistentState {
         for (int i = 0; i < specialists.size(); i++) {
             NbtCompound specialist = specialists.getCompound(i);
             if (specialist.containsUuid("Id") && !specialist.getString("Type").isBlank()) {
-                data.specialists.put(specialist.getUuid("Id"), specialist.getString("Type"));
+                UUID id = specialist.getUuid("Id");
+                data.specialists.put(id, specialist.getString("Type"));
+                int level = Math.max(1, specialist.getInt("Level"));
+                if (level > 1) data.specialistLevels.put(id, level);
+                else data.specialistLevels.remove(id);
+                if (specialist.containsUuid("HomeBuilding") && specialist.contains("HomeBed", NbtElement.LONG_TYPE)) {
+                    data.specialistHomes.put(id, new SpecialistHome(specialist.getUuid("HomeBuilding"),
+                            BlockPos.fromLong(specialist.getLong("HomeBed"))));
+                } else data.specialistHomes.remove(id);
             }
         }
         data.specialistCount = data.specialists.isEmpty() ? data.specialistCount : data.specialists.size();
@@ -355,6 +373,12 @@ public class TownSavedData extends PersistentState {
             NbtCompound specialist = new NbtCompound();
             specialist.putUuid("Id", id);
             specialist.putString("Type", type);
+            specialist.putInt("Level", getSpecialistLevel(id));
+            SpecialistHome home = specialistHomes.get(id);
+            if (home != null) {
+                specialist.putUuid("HomeBuilding", home.buildingId());
+                specialist.putLong("HomeBed", home.bed().asLong());
+            }
             specialistList.add(specialist);
         });
         nbt.put("TownSpecialists", specialistList);
@@ -624,6 +648,38 @@ public class TownSavedData extends PersistentState {
     public Set<String> getResearchUnlocks() { return Collections.unmodifiableSet(researchUnlocks); }
     public Set<UUID> getResidents() { return Collections.unmodifiableSet(residents); }
     public Map<UUID, String> getSpecialists() { return Collections.unmodifiableMap(specialists); }
+
+    public int getSpecialistLevel(UUID id) {
+        return specialists.containsKey(id) && residents.contains(id) ? specialistLevels.getOrDefault(id, 1) : 0;
+    }
+
+    /** Internal progression primitive only. No packet or free advancement path.
+     * Future paid/quest-gated services must validate eligibility before calling. */
+    boolean advanceSpecialistLevel(UUID id, int expectedLevel) {
+        if (expectedLevel < 1 || expectedLevel == Integer.MAX_VALUE
+                || getSpecialistLevel(id) != expectedLevel) return false;
+        specialistLevels.put(id, expectedLevel + 1);
+        markDirty();
+        return true;
+    }
+
+    public SpecialistHome getSpecialistHome(UUID id) {
+        return getSpecialistLevel(id) == 0 ? null : specialistHomes.get(id);
+    }
+
+    boolean setSpecialistHome(UUID id, UUID buildingId, BlockPos bed) {
+        if (getSpecialistLevel(id) == 0 || buildingId == null || bed == null) return false;
+        var building = registeredBuildings.values().stream().filter(b -> buildingId.equals(b.id())).findFirst().orElse(null);
+        if (building == null || !"residence".equals(building.type())
+                || building.status() == BuildingStatus.NEEDS_INSPECTION
+                || building.status() == BuildingStatus.INFRASTRUCTURE_BLOCKED
+                || !getBuildingFootprint(buildingId).contains(bed)
+                || specialistHomes.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(id)
+                        && entry.getValue().bed().equals(bed))) return false;
+        var home = new SpecialistHome(buildingId, bed);
+        if (!home.equals(specialistHomes.put(id, home))) markDirty();
+        return true;
+    }
     public List<RegisteredTownBuilding> getRegisteredBuildings() {
         return List.copyOf(registeredBuildings.values());
     }
@@ -717,6 +773,8 @@ public class TownSavedData extends PersistentState {
     public void removeResident(UUID id) {
         boolean changed = residents.remove(id);
         changed |= specialists.remove(id) != null;
+        changed |= specialistLevels.remove(id) != null;
+        changed |= specialistHomes.remove(id) != null;
         for (Map.Entry<Long, RegisteredTownBuilding> entry : registeredBuildings.entrySet()) {
             RegisteredTownBuilding building = entry.getValue();
             if (building.workers().contains(id)) {
@@ -801,6 +859,8 @@ public class TownSavedData extends PersistentState {
         researchUnlocks.clear();
         residents.clear();
         specialists.clear();
+        specialistLevels.clear();
+        specialistHomes.clear();
         populationCapacity = 0;
         foodCapacity = 0;
         lastProgressionDay = -1L;
@@ -889,6 +949,7 @@ public class TownSavedData extends PersistentState {
         RegisteredTownBuilding removed = registeredBuildings.remove(pos.asLong());
         if (removed == null) return false;
         buildingFootprints.remove(removed.id());
+        specialistHomes.values().removeIf(home -> removed.id().equals(home.buildingId()));
         markDirty();
         return true;
     }
