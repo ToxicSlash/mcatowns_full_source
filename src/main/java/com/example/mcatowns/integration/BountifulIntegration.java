@@ -38,21 +38,46 @@ public final class BountifulIntegration {
                 && building.status() != BuildingStatus.INFRASTRUCTURE_BLOCKED;
     }
 
+    /** Resolve by exact registered anchor, not nearest bell. Ambiguous legacy
+     * overlaps fail closed; only local registered town metadata is inspected. */
+    static TownSavedData registeredBoard(ServerWorld world, BlockPos pos) {
+        TownSavedData found = null;
+        for (var town : PlayerTownRegistry.get(world).getAllContexts()) {
+            if (town.center().getSquaredDistance(pos) > 64.0 * 64.0) continue;
+            var data = TownSavedData.get(world, town.townId());
+            if (!validBoard(world, pos, data)) continue;
+            if (found != null) return null;
+            found = data;
+        }
+        return found;
+    }
+
+    public static boolean registeredByAnotherTown(ServerWorld world, BlockPos pos, String townId) {
+        for (var town : PlayerTownRegistry.get(world).getAllContexts()) {
+            if (town.townId().equals(townId) || town.center().getSquaredDistance(pos) > 64.0 * 64.0) continue;
+            var building = TownSavedData.get(world, town.townId()).getBuildingAt(pos);
+            if (building != null && "bounty_board".equals(building.type())) return true;
+        }
+        return false;
+    }
+
     /** Invoked before native board copies the new offer to tracked GUIs. Only
      * selected town-pool entries qualify, not the board or its decree slots alone. */
     public static void onGenerated(BlockEntity board, ItemStack bounty) {
         if (!(board.getWorld() instanceof ServerWorld world) || bounty.isEmpty()
                 || !BOUNTY.equals(Registries.ITEM.getId(bounty.getItem()))) return;
-        var town = PlayerTownRegistry.get(world).findNearest(board.getPos(), 64).orElse(null);
-        if (town == null) return;
-        var data = TownSavedData.get(world, town.townId());
-        if (!validBoard(world, board.getPos(), data) || !NativeData.isTownOffer(bounty)) return;
+        List<String> decrees = NativeData.townDecrees(bounty);
+        if (decrees.isEmpty()) return;
+        var data = registeredBoard(world, board.getPos());
+        if (data == null || !decrees.stream().allMatch(id -> TownDecreeService.eligible(data, id))) return;
+        String decree = decrees.get(0);
         var tag = bounty.getOrCreateNbt();
         // Preserve existing immutable identity if a provider ever re-adds an offer.
         if (tag.contains(BINDING)) return;
         var binding = new NbtCompound();
         binding.putUuid("Town", data.getTokenIdentity());
         binding.putString("Name", data.getTownName());
+        binding.putString("Decree", decree);
         tag.put(BINDING, binding);
         var display = bounty.getOrCreateSubNbt("display");
         NbtList lore = display.getList("Lore", 8);
@@ -120,19 +145,22 @@ public final class BountifulIntegration {
                 return null;
             }
         }
-        static boolean isTownOffer(ItemStack stack) {
-            if (ACCESS == null) return false;
+        static List<String> townDecrees(ItemStack stack) {
+            if (ACCESS == null) return List.of();
             try {
                 Object data = ACCESS.get().invoke(ACCESS.companion(), stack);
                 var objectives = (List<?>) ACCESS.objectives().invoke(data);
                 var rewards = (List<?>) ACCESS.rewards().invoke(data);
-                if (objectives.isEmpty() || rewards.isEmpty()) return false;
-                for (Object entry : rewards)
-                    if (((String) ACCESS.id().invoke(entry)).startsWith("mcatowns_town_rew_")) return true;
-                return false;
+                if (objectives.isEmpty() || rewards.isEmpty()) return List.of();
+                var selected = new java.util.ArrayList<String>();
+                for (Object entry : rewards) {
+                    String decree = TownDecreeService.rewardDecree((String) ACCESS.id().invoke(entry));
+                    if (decree != null && !selected.contains(decree)) selected.add(decree);
+                }
+                return List.copyOf(selected);
             } catch (ReflectiveOperationException | RuntimeException e) {
                 if (!warned) { warned = true; MCATowns.LOGGER.warn("Could not inspect native town bounty", e); }
-                return false;
+                return List.of();
             }
         }
     }

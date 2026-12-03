@@ -1,0 +1,41 @@
+{
+  "content": {
+    "mcatowns_huntsman_rabbit": {
+      "type": "entity",
+      "content": "minecraft:rabbit",
+      "amount": {
+        "min": 2,
+        "max": 5
+      },
+      "unitWorth": 250,
+      "timeMult": 6
+    },
+    "mcatowns_huntsman_leather": {
+      "type": "item",
+      "content": "minecraft:leather",
+      "amount": {
+        "min": 3,
+        "max": 12
+      },
+      "unitWorth": 125
+    },
+    "mcatowns_huntsman_pork": {
+      "type": "item",
+      "content": "minecraft:porkchop",
+      "amount": {
+        "min": 6,
+        "max": 18
+      },
+      "unitWorth": 70
+    },
+    "mcatowns_huntsman_feather": {
+      "type": "item",
+      "content": "minecraft:feather",
+      "amount": {
+        "min": 4,
+        "max": 16
+      },
+      "unitWorth": 65
+    }
+  }
+}

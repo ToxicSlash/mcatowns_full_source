@@ -10,7 +10,7 @@ import net.minecraft.world.PersistentState;
 import java.util.*;
 
 public class TownSavedData extends PersistentState {
-    private static final int DATA_VERSION = 6;
+    private static final int DATA_VERSION = 7;
     public static final int MAX_BUILDING_FOOTPRINT = 2048;
     private static final int MAX_SAVED_BUILDINGS = 256;
     private static final int MAX_SAVED_WORKERS_PER_BUILDING = 16;
@@ -85,6 +85,7 @@ public class TownSavedData extends PersistentState {
     private final Map<Long, RegisteredTownBuilding> registeredBuildings = new LinkedHashMap<>();
     private final Map<UUID, List<BlockPos>> buildingFootprints = new HashMap<>();
     private final Set<String> researchUnlocks = new HashSet<>();
+    private final Set<String> claimedDecrees = new HashSet<>();
     private final Set<UUID> residents = new HashSet<>();
     private final Map<UUID, String> specialists = new HashMap<>();
     // Only non-default levels and explicit home assignments need extra storage.
@@ -225,6 +226,10 @@ public class TownSavedData extends PersistentState {
         for (String unlock : nbt.getList("ResearchUnlocks", NbtElement.STRING_TYPE).stream()
                 .map(NbtElement::asString).toList()) {
             data.researchUnlocks.add(unlock);
+        }
+        for (var entry : nbt.getList("ClaimedDecrees", NbtElement.STRING_TYPE)) {
+            if (com.example.mcatowns.integration.TownDecreeService.isTownDecree(entry.asString()))
+                data.claimedDecrees.add(entry.asString());
         }
         NbtList residents = nbt.getList("Residents", NbtElement.COMPOUND_TYPE);
         for (int i = 0; i < residents.size(); i++) {
@@ -375,6 +380,9 @@ public class TownSavedData extends PersistentState {
         NbtList unlocks = new NbtList();
         researchUnlocks.stream().sorted().forEach(unlock -> unlocks.add(net.minecraft.nbt.NbtString.of(unlock)));
         nbt.put("ResearchUnlocks", unlocks);
+        NbtList decrees = new NbtList();
+        claimedDecrees.stream().sorted().forEach(id -> decrees.add(net.minecraft.nbt.NbtString.of(id)));
+        nbt.put("ClaimedDecrees", decrees);
         nbt.put("Residents", writeUuids(residents));
         NbtList specialistList = new NbtList();
         specialists.forEach((id, type) -> {
@@ -715,6 +723,13 @@ public class TownSavedData extends PersistentState {
 
     public boolean hasBuilding(String type) { return countBuildings(type) > 0; }
 
+    public boolean hasClaimedDecree(String id) { return claimedDecrees.contains(id); }
+    public boolean recordDecreeClaim(String id) {
+        if (!com.example.mcatowns.integration.TownDecreeService.isTownDecree(id) || !claimedDecrees.add(id)) return false;
+        markDirty();
+        return true;
+    }
+
     public boolean isBuildingUnlocked(String type) {
         TownBuildingDefinition definition = TownBuildingDefinition.get(type);
         return definition != null && (definition.foundingKnowledge() || researchUnlocks.contains(type));
@@ -878,6 +893,7 @@ public class TownSavedData extends PersistentState {
         registeredBuildings.clear();
         buildingFootprints.clear();
         researchUnlocks.clear();
+        claimedDecrees.clear();
         residents.clear();
         specialists.clear();
         specialistLevels.clear();

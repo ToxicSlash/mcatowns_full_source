@@ -138,6 +138,7 @@ public final class BlueprintTownCreationHandler {
         if (data.getTownCenter().equals(BlockPos.ORIGIN)) data.setTownCenter(town.center());
 
         com.example.mcatowns.town.TownTokenService.claimPending(player, data);
+        com.example.mcatowns.integration.TownDecreeService.claimAvailable(player, data);
         TownRequestService.ensureStarterRequest(player.getServerWorld(), town, data);
         TownRequest request = data.getActiveRequest();
         String eventId = data.getActiveRandomEvent();

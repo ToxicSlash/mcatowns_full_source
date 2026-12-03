@@ -1,0 +1,13 @@
+{
+  "name": "Scholar",
+  "objectives": [
+    "mcatowns_scholar_objs"
+  ],
+  "rewards": [
+    "mcatowns_scholar_rews"
+  ],
+  "requires": [
+    "mcatowns",
+    "numismatics"
+  ]
+}

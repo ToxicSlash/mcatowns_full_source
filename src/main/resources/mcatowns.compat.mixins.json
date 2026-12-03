@@ -10,7 +10,8 @@
     "FarmAndCharmTomatoCropMixin",
     "BountifulBoardCompletionMixin",
     "BountifulBoardGenerationMixin",
-    "BountifulBoardUseMixin"
+    "BountifulBoardUseMixin",
+    "BountifulDecreeAvailabilityMixin"
   ],
   "injectors": {
     "defaultRequire": 0

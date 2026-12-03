@@ -1,0 +1,40 @@
+{
+  "content": {
+    "mcatowns_scholar_paper": {
+      "type": "item",
+      "content": "minecraft:paper",
+      "amount": {
+        "min": 8,
+        "max": 32
+      },
+      "unitWorth": 40
+    },
+    "mcatowns_scholar_book": {
+      "type": "item",
+      "content": "minecraft:book",
+      "amount": {
+        "min": 2,
+        "max": 8
+      },
+      "unitWorth": 200
+    },
+    "mcatowns_scholar_ink": {
+      "type": "item",
+      "content": "minecraft:ink_sac",
+      "amount": {
+        "min": 4,
+        "max": 16
+      },
+      "unitWorth": 90
+    },
+    "mcatowns_scholar_glow_ink": {
+      "type": "item",
+      "content": "minecraft:glow_ink_sac",
+      "amount": {
+        "min": 2,
+        "max": 8
+      },
+      "unitWorth": 180
+    }
+  }
+}

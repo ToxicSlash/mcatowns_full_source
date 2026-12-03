@@ -1,0 +1,40 @@
+{
+  "content": {
+    "mcatowns_expedition_quartz": {
+      "type": "item",
+      "content": "minecraft:quartz",
+      "amount": {
+        "min": 8,
+        "max": 24
+      },
+      "unitWorth": 70
+    },
+    "mcatowns_expedition_amethyst": {
+      "type": "item",
+      "content": "minecraft:amethyst_shard",
+      "amount": {
+        "min": 6,
+        "max": 18
+      },
+      "unitWorth": 90
+    },
+    "mcatowns_expedition_lapis": {
+      "type": "item",
+      "content": "minecraft:lapis_lazuli",
+      "amount": {
+        "min": 8,
+        "max": 24
+      },
+      "unitWorth": 70
+    },
+    "mcatowns_expedition_prismarine": {
+      "type": "item",
+      "content": "minecraft:prismarine_shard",
+      "amount": {
+        "min": 4,
+        "max": 12
+      },
+      "unitWorth": 125
+    }
+  }
+}

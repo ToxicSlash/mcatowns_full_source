@@ -118,6 +118,11 @@ public final class TownBuildingService {
             player.sendMessage(Text.translatable("text.mcatowns.outside_town_boundary"), true);
             return;
         }
+        if ("bounty_board".equals(type) && com.example.mcatowns.integration.BountifulIntegration
+                .registeredByAnotherTown(world, pos, town.townId())) {
+            player.sendMessage(Text.literal("This Bounty Board already belongs to another town."), true);
+            return;
+        }
         FarmFieldScanner.Result farm = "farm".equals(type) ? FarmFieldScanner.scan(world, pos) : null;
         if (farm != null && isFarmAlreadyRegistered(data, farm)) {
             player.sendMessage(Text.literal("This connected farm is already registered."), true);

@@ -1,0 +1,13 @@
+{
+  "name": "Expedition",
+  "objectives": [
+    "mcatowns_expedition_objs"
+  ],
+  "rewards": [
+    "mcatowns_expedition_rews"
+  ],
+  "requires": [
+    "mcatowns",
+    "numismatics"
+  ]
+}

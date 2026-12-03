@@ -1,0 +1,43 @@
+{
+  "content": {
+    "mcatowns_militia_zombie": {
+      "type": "entity",
+      "content": "minecraft:zombie",
+      "amount": {
+        "min": 2,
+        "max": 6
+      },
+      "unitWorth": 250,
+      "timeMult": 6
+    },
+    "mcatowns_militia_skeleton": {
+      "type": "entity",
+      "content": "minecraft:skeleton",
+      "amount": {
+        "min": 2,
+        "max": 6
+      },
+      "unitWorth": 275,
+      "timeMult": 6
+    },
+    "mcatowns_militia_spider": {
+      "type": "entity",
+      "content": "minecraft:spider",
+      "amount": {
+        "min": 2,
+        "max": 6
+      },
+      "unitWorth": 275,
+      "timeMult": 6
+    },
+    "mcatowns_militia_arrow": {
+      "type": "item",
+      "content": "minecraft:arrow",
+      "amount": {
+        "min": 12,
+        "max": 32
+      },
+      "unitWorth": 40
+    }
+  }
+}

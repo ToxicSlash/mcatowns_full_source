@@ -1,0 +1,13 @@
+{
+  "name": "Huntsman",
+  "objectives": [
+    "mcatowns_huntsman_objs"
+  ],
+  "rewards": [
+    "mcatowns_huntsman_rews"
+  ],
+  "requires": [
+    "mcatowns",
+    "numismatics"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Militia",
+  "objectives": [
+    "mcatowns_militia_objs"
+  ],
+  "rewards": [
+    "mcatowns_militia_rews"
+  ],
+  "requires": [
+    "mcatowns",
+    "numismatics"
+  ]
+}

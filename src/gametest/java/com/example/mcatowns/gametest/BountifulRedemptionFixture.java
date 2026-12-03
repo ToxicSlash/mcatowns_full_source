@@ -62,6 +62,41 @@ final class BountifulRedemptionFixture {
             check(player.getOffHandStack().isEmpty() && InventoryHelper.count(inventory, Items.APPLE) == 2
                     && TownTokenService.count(inventory, data) == initialTokens
                     && data.getProsperity() == initialProsperity, "Ordinary bounty received town bonus");
+            // Validate actual loaded native decree definitions and grant an inventory item once.
+            var content = Class.forName("io.ejekta.bountiful.content.BountifulContent");
+            var definitions = (List<?>) content.getMethod("getDecrees").invoke(content.getField("INSTANCE").get(null));
+            var decreeClass = Class.forName("io.ejekta.bountiful.data.Decree");
+            var getId = decreeClass.getMethod("getId");
+            var ids = new java.util.HashSet<String>();
+            Object community = null;
+            for (Object definition : definitions) {
+                String id = (String) getId.invoke(definition);
+                ids.add(id);
+                if (id.equals("mcatowns_community")) community = definition;
+            }
+            check(ids.containsAll(List.of("mcatowns_community", "mcatowns_agriculture", "mcatowns_huntsman",
+                    "mcatowns_militia", "mcatowns_expedition", "mcatowns_scholar")), "Custom decree datapacks missing");
+            Item decreeItem = Registries.ITEM.get(new Identifier("bountiful", "decree"));
+            int initialDecrees = InventoryHelper.count(inventory, decreeItem);
+            com.example.mcatowns.integration.TownDecreeService.claimAvailable(player, data);
+            int granted = InventoryHelper.count(inventory, decreeItem) - initialDecrees;
+            check(granted >= 1 && data.hasClaimedDecree("mcatowns_community")
+                    && !data.hasClaimedDecree("mcatowns_expedition"), "Native starter decree grant or rank gate failed");
+            com.example.mcatowns.integration.TownDecreeService.claimAvailable(player, data);
+            check(InventoryHelper.count(inventory, decreeItem) == initialDecrees + granted, "Repeated decree claim");
+            // Actual provider-generated offer from the loaded Community pool must bind.
+            var creatorClass = Class.forName("io.ejekta.bountiful.content.BountyCreator");
+            var creator = creatorClass.getField("Companion").get(null);
+            var generate = creator.getClass().getMethod("createBountyItem", net.minecraft.server.world.ServerWorld.class,
+                    BlockPos.class, java.util.Set.class, int.class, long.class);
+            var generated = (ItemStack) generate.invoke(creator, world, pos, java.util.Set.of(community), 0, world.getTime());
+            var boardEntity = world.getBlockEntity(pos);
+            var nativeAdd = boardEntity.getClass().getDeclaredMethod("addBounty", int.class, ItemStack.class);
+            nativeAdd.setAccessible(true);
+            nativeAdd.invoke(boardEntity, 0, generated);
+            check(generated.getNbt() != null && generated.getNbt().getCompound("McaTownsBounty").containsUuid("Town"),
+                    "Real Community pool offer failed to bind");
+            System.out.println("TOWN_CONNECTED_NATIVE_DECREE_OK");
             // Native board generation hook stamps the selected custom reward entry.
             ItemStack townOffer = bounty(world.getTime(), true);
             var entity = world.getBlockEntity(pos);
@@ -131,7 +166,7 @@ final class BountifulRedemptionFixture {
         ctor.setAccessible(true);
         Object objective = ctor.newInstance("town_ci_sticks", new Identifier("minecraft", "item"), "minecraft:stick", 2,
                 null, null, null, false, common, tracking, null, 0);
-        Object reward = ctor.newInstance(town ? "mcatowns_town_rew_ci_apple" : "town_ci_apple", new Identifier("minecraft", "item"), "minecraft:apple", 1,
+        Object reward = ctor.newInstance(town ? "mcatowns_town_rew_community_ci_apple" : "town_ci_apple", new Identifier("minecraft", "item"), "minecraft:apple", 1,
                 null, null, null, false, common, tracking, null, 0);
         Object data = dataClass.getConstructor().newInstance();
         ((List<Object>) dataClass.getMethod("getObjectives").invoke(data)).add(objective);
