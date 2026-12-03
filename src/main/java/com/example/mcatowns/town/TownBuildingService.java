@@ -60,6 +60,10 @@ public final class TownBuildingService {
             player.sendMessage(Text.translatable("text.mcatowns.outside_town_boundary"), true);
             return;
         }
+        if (!definition.availableAt(data.getTownRank())) {
+            player.sendMessage(Text.literal("Requires " + definition.requiredRank().displayName() + " rank."), true);
+            return;
+        }
         if (!data.isBuildingUnlocked(type)) {
             player.sendMessage(Text.translatable("text.mcatowns.building_locked"), true);
             return;

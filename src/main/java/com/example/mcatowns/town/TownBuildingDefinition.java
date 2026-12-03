@@ -18,6 +18,20 @@ public record TownBuildingDefinition(
         int foodCapacity,
         int prosperityBase
 ) {
+    /** Unlock timing, separate from permanent learned knowledge and physical inspection.
+     * Early civic/food research is accessible before Camp; military and specialist
+     * workplaces arrive at Hamlet. Existing saved buildings are not removed. */
+    public TownRank requiredRank() {
+        return switch (id) {
+            case "guard_post", "blacksmith", "scholar" -> TownRank.HAMLET;
+            case "inn" -> TownRank.VILLAGE;
+            case "jeweler" -> TownRank.TOWNSHIP;
+            default -> TownRank.UNRANKED;
+        };
+    }
+
+    public boolean availableAt(TownRank rank) { return rank.unlocks(requiredRank()); }
+
     public Map<InfrastructureType, Integer> providedInfrastructure() {
         return switch (id) {
             case "residence" -> Map.of(InfrastructureType.COMMUNITY, 1);

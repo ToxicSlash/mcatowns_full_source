@@ -40,7 +40,9 @@ public final class VillagerRecruitmentService {
                 && findHome(player, data, villager) != null
                 && (player.getAbilities().creativeMode || InventoryHelper.count(player.getInventory(), currencyItem()) >= cost);
         List<VillagerTownView.ResearchOption> research = employed && specialist != null
-                ? TownResearchDefinition.forSpecialist(specialist).stream().map(definition -> {
+                ? TownResearchDefinition.forSpecialist(specialist).stream()
+                    .filter(definition -> definition.availableAt(data.getTownRank()) || data.isBuildingUnlocked(definition.buildingId()))
+                    .map(definition -> {
                     TownBuildingDefinition building = TownBuildingDefinition.get(definition.buildingId());
                     return new VillagerTownView.ResearchOption(definition.id(), building.displayName(),
                             data.isBuildingUnlocked(definition.buildingId()), definition.scraps(), definition.greatEssence(),

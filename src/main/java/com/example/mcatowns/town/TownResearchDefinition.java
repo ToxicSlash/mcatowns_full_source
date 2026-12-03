@@ -15,13 +15,18 @@ public record TownResearchDefinition(
         int currency,
         int townTokens
 ) {
+    public boolean availableAt(TownRank rank) {
+        TownBuildingDefinition building = TownBuildingDefinition.get(buildingId);
+        return building != null && building.availableAt(rank);
+    }
+
     public Map<InfrastructureType, Integer> infrastructureThresholds() {
         return switch (id) {
             case "granary" -> Map.of(InfrastructureType.AGRICULTURE, 2, InfrastructureType.LOGISTICS, 2);
             case "park" -> Map.of(InfrastructureType.COMMUNITY, 3);
             case "inn" -> Map.of(InfrastructureType.COMMUNITY, 4, InfrastructureType.LOGISTICS, 2);
-            case "guard_post" -> Map.of(InfrastructureType.DEFENCE, 2, InfrastructureType.LOGISTICS, 2);
-            case "blacksmith" -> Map.of(InfrastructureType.DEFENCE, 1, InfrastructureType.LOGISTICS, 2);
+            case "guard_post" -> Map.of(InfrastructureType.COMMUNITY, 4, InfrastructureType.LOGISTICS, 2);
+            case "blacksmith" -> Map.of(InfrastructureType.COMMUNITY, 4, InfrastructureType.LOGISTICS, 2);
             case "jeweler" -> Map.of(InfrastructureType.COMMERCE, 2, InfrastructureType.LOGISTICS, 2);
             case "scholar" -> Map.of(InfrastructureType.COMMUNITY, 4, InfrastructureType.LOGISTICS, 2);
             default -> Map.of();

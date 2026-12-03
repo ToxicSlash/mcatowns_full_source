@@ -160,8 +160,9 @@ public final class BlueprintTownCreationHandler {
                 session.furnitureLines().stream().map(line -> new TownBlueprintView.RequirementLine(line.text(), line.state())).toList(),
                 Stream.concat(TownBuildingDefinition.ALL.stream().map(definition -> new TownBlueprintView.BuildingOption(
                         definition.id(), definition.displayName(), definition.category(), definition.description()
-                                + " " + definition.infrastructureDescription(),
-                        data.isBuildingUnlocked(definition.id()), definition.registrationTokens(),
+                                + " " + definition.infrastructureDescription()
+                                + (definition.availableAt(data.getTownRank()) ? "" : " Requires " + definition.requiredRank().displayName() + " rank."),
+                        data.isBuildingUnlocked(definition.id()) && definition.availableAt(data.getTownRank()), definition.registrationTokens(),
                         definition.registrationCurrency(), definition.prosperityRequired(), "", false)),
                         legacyBuildings()).toList(),
                 com.example.mcatowns.town.TownProgressionService.checklist(data,

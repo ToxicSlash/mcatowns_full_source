@@ -29,6 +29,10 @@ public final class TownResearchService {
         if (!(entity instanceof net.minecraft.entity.passive.VillagerEntity villager)
                 || !VillagerRecruitmentService.canInteract(player, villager)) return;
         if (!isResearchOwner(data, specialistId, research) || data.isBuildingUnlocked(research.buildingId())) return;
+        if (!research.availableAt(data.getTownRank())) {
+            player.sendMessage(Text.literal("Requires " + TownBuildingDefinition.get(research.buildingId()).requiredRank().displayName() + " rank."), true);
+            return;
+        }
         if (!VillagerRecruitmentService.hasUsableWorkplace(data, research.specialist())) {
             player.sendMessage(Text.translatable("text.mcatowns.research_workplace_missing"), true);
             return;
