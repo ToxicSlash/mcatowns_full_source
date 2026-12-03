@@ -1,0 +1,13 @@
+{
+  "name": "Community",
+  "objectives": [
+    "mcatowns_community_objs"
+  ],
+  "rewards": [
+    "mcatowns_community_rews"
+  ],
+  "requires": [
+    "mcatowns",
+    "numismatics"
+  ]
+}

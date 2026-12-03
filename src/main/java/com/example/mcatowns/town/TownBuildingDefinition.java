@@ -116,7 +116,7 @@ public record TownBuildingDefinition(
             new TownBuildingDefinition("storehouse", "Storehouse", TownBuildingCategory.UTILITY,
                     "Town-owned communal inventory and +20 Town Food capacity.", true, 0, 3, 0, 0, 20, 0),
             new TownBuildingDefinition("bounty_board", "Bounty Board", TownBuildingCategory.UTILITY,
-                    "Uses Bountiful's existing Bounty Board.", true, 0, 2, 0, 0, 0, 0),
+                    "Choose any decrees. Board limit grows by one per town rank.", true, 0, 2, 0, 0, 0, 0),
             new TownBuildingDefinition("civic_office", "Civic Office", TownBuildingCategory.UTILITY,
                     "Specialist Building: Architect. Uses the Mayor Desk.", true, 0, 3, 0, 0, 0, 0),
             new TownBuildingDefinition("guard_post", "Barracks", TownBuildingCategory.UTILITY,

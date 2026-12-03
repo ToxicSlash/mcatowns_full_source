@@ -68,6 +68,11 @@ public final class TownBuildingService {
             player.sendMessage(Text.translatable("text.mcatowns.building_limit"), true);
             return;
         }
+        if ("bounty_board".equals(type) && data.countBuildings(type) >= data.getTownRank().maxBountyBoards()) {
+            player.sendMessage(Text.literal("Bounty Board limit for " + data.getTownRank().displayName()
+                    + ": " + data.getTownRank().maxBountyBoards()), true);
+            return;
+        }
         if (!TownDefenceInfrastructure.canRegisterMore(data, type)) {
             player.sendMessage(Text.literal("Town limit reached for " + definition.displayName()
                     + " (maximum " + definition.maxPerTown() + ")."), true);

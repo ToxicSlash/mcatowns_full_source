@@ -64,6 +64,8 @@ public enum TownRank {
     public int maxProsperity() { return maxProsperity; }
     public int maxOccupancy() { return maxOccupancy; }
     public int maxBuildings() { return maxBuildings; }
+    /** Flexible boards, one additional board per rank. */
+    public int maxBountyBoards() { return ordinal() + 1; }
     public int maxSpecialists() { return maxSpecialists; }
     public int requiredProsperity() { return requiredProsperity; }
     public int requiredBuildings() { return requiredBuildings; }

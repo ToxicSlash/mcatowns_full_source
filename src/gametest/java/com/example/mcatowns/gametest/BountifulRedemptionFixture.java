@@ -55,19 +55,41 @@ final class BountifulRedemptionFixture {
                     "Unregistered board awarded a town bonus");
             check(data.registerBuilding(RegisteredTownBuilding.legacy("bounty_board", pos)), "Cannot register fixture board");
             registered = true;
-            // Insufficient objective: preserve bounty, material, and town reward.
-            inventory.setStack(6, new ItemStack(Items.STICK, 1));
+            // Ordinary bounty at a registered board still receives native rewards only.
+            inventory.setStack(6, new ItemStack(Items.STICK, 2));
             player.setStackInHand(Hand.OFF_HAND, bounty(world.getTime()));
             interact(player, pos);
+            check(player.getOffHandStack().isEmpty() && InventoryHelper.count(inventory, Items.APPLE) == 2
+                    && TownTokenService.count(inventory, data) == initialTokens
+                    && data.getProsperity() == initialProsperity, "Ordinary bounty received town bonus");
+            // Native board generation hook stamps the selected custom reward entry.
+            ItemStack townOffer = bounty(world.getTime(), true);
+            var entity = world.getBlockEntity(pos);
+            var add = entity.getClass().getDeclaredMethod("addBounty", int.class, ItemStack.class);
+            add.setAccessible(true);
+            add.invoke(entity, 0, townOffer);
+            check(townOffer.getNbt() != null && townOffer.getNbt().getCompound("McaTownsBounty").containsUuid("Town")
+                    && data.getTokenIdentity().equals(townOffer.getNbt().getCompound("McaTownsBounty").getUuid("Town")),
+                    "Native generation did not bind town offer");
+            // Insufficient objective: preserve bounty, material, and town reward.
+            inventory.setStack(6, new ItemStack(Items.STICK, 1));
+            player.setStackInHand(Hand.OFF_HAND, townOffer.copy());
+            interact(player, pos);
             check(!player.getOffHandStack().isEmpty() && InventoryHelper.count(inventory, Items.STICK) == 1
-                    && InventoryHelper.count(inventory, Items.APPLE) == 1
+                    && InventoryHelper.count(inventory, Items.APPLE) == 2
                     && TownTokenService.count(inventory, data) == initialTokens
                     && data.getProsperity() == initialProsperity, "Incomplete bounty paid a reward");
-            // Same native item, complete its objective, get original payout and town bonus.
+            // Wrong issuing identity must reject cash-in without consuming objective or bounty.
             inventory.setStack(6, new ItemStack(Items.STICK, 2));
+            player.getOffHandStack().getNbt().getCompound("McaTownsBounty").putUuid("Town", java.util.UUID.randomUUID());
+            interact(player, pos);
+            check(!player.getOffHandStack().isEmpty() && InventoryHelper.count(inventory, Items.STICK) == 2
+                    && TownTokenService.count(inventory, data) == initialTokens, "Foreign bound bounty redeemed");
+            // Same native item, complete its objective, get original payout and town bonus.
+            player.setStackInHand(Hand.OFF_HAND, townOffer.copy());
             interact(player, pos);
             check(player.getOffHandStack().isEmpty() && InventoryHelper.count(inventory, Items.STICK) == 0
-                    && InventoryHelper.count(inventory, Items.APPLE) == 2, "Native success did not consume bounty and supplies");
+                    && InventoryHelper.count(inventory, Items.APPLE) == 3, "Native success did not consume bounty and supplies");
             check(TownTokenService.count(inventory, data) == initialTokens + 1
                     && data.getProsperity() == Math.min(data.getTownRank().maxProsperity(), initialProsperity + 1)
                     && data.getPendingTownTokens() == 0
@@ -91,8 +113,10 @@ final class BountifulRedemptionFixture {
                 new BlockHitResult(pos.toCenterPos(), Direction.UP, pos, false));
     }
 
+    private static ItemStack bounty(long time) throws Exception { return bounty(time, false); }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static ItemStack bounty(long time) throws Exception {
+    private static ItemStack bounty(long time, boolean town) throws Exception {
         Class<?> dataClass = Class.forName("io.ejekta.bountiful.bounty.BountyData");
         Class<?> infoClass = Class.forName("io.ejekta.bountiful.bounty.BountyInfo");
         Class<?> rarityClass = Class.forName("io.ejekta.bountiful.bounty.BountyRarity");
@@ -107,7 +131,7 @@ final class BountifulRedemptionFixture {
         ctor.setAccessible(true);
         Object objective = ctor.newInstance("town_ci_sticks", new Identifier("minecraft", "item"), "minecraft:stick", 2,
                 null, null, null, false, common, tracking, null, 0);
-        Object reward = ctor.newInstance("town_ci_apple", new Identifier("minecraft", "item"), "minecraft:apple", 1,
+        Object reward = ctor.newInstance(town ? "mcatowns_town_rew_ci_apple" : "town_ci_apple", new Identifier("minecraft", "item"), "minecraft:apple", 1,
                 null, null, null, false, common, tracking, null, 0);
         Object data = dataClass.getConstructor().newInstance();
         ((List<Object>) dataClass.getMethod("getObjectives").invoke(data)).add(objective);

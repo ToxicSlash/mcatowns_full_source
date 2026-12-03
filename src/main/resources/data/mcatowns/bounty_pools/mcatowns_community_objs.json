@@ -1,0 +1,40 @@
+{
+  "content": {
+    "mcatowns_community_log": {
+      "type": "item",
+      "content": "minecraft:oak_log",
+      "amount": {
+        "min": 8,
+        "max": 24
+      },
+      "unitWorth": 50
+    },
+    "mcatowns_community_stone": {
+      "type": "item",
+      "content": "minecraft:cobblestone",
+      "amount": {
+        "min": 16,
+        "max": 48
+      },
+      "unitWorth": 25
+    },
+    "mcatowns_community_wool": {
+      "type": "item",
+      "content": "minecraft:white_wool",
+      "amount": {
+        "min": 4,
+        "max": 16
+      },
+      "unitWorth": 75
+    },
+    "mcatowns_community_coal": {
+      "type": "item",
+      "content": "minecraft:coal",
+      "amount": {
+        "min": 4,
+        "max": 16
+      },
+      "unitWorth": 75
+    }
+  }
+}

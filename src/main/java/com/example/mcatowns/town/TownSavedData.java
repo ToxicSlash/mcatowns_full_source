@@ -705,6 +705,10 @@ public class TownSavedData extends PersistentState {
         return List.copyOf(registeredBuildings.values());
     }
 
+    public RegisteredTownBuilding getBuildingAt(BlockPos pos) {
+        return registeredBuildings.get(pos.asLong());
+    }
+
     public int countBuildings(String type) {
         return (int) registeredBuildings.values().stream().filter(building -> type.equals(building.type())).count();
     }
@@ -915,7 +919,8 @@ public class TownSavedData extends PersistentState {
         if (TownBuildingDefinition.get(type) == null || pos == null || registeredBuildings.containsKey(pos.asLong())) {
             return false;
         }
-        if (registeredBuildings.size() >= townRank.maxBuildings()) {
+        if (registeredBuildings.size() >= townRank.maxBuildings()
+                || ("bounty_board".equals(type) && countBuildings(type) >= townRank.maxBountyBoards())) {
             return false;
         }
         registeredBuildings.put(pos.asLong(), building);

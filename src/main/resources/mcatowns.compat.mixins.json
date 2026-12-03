@@ -8,7 +8,9 @@
     "BountifulCropTrellisMixin",
     "VineryCropMixin",
     "FarmAndCharmTomatoCropMixin",
-    "BountifulBoardCompletionMixin"
+    "BountifulBoardCompletionMixin",
+    "BountifulBoardGenerationMixin",
+    "BountifulBoardUseMixin"
   ],
   "injectors": {
     "defaultRequire": 0

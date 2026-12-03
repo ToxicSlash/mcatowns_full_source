@@ -1,0 +1,13 @@
+{
+  "name": "Agriculture",
+  "objectives": [
+    "mcatowns_agriculture_objs"
+  ],
+  "rewards": [
+    "mcatowns_agriculture_rews"
+  ],
+  "requires": [
+    "mcatowns",
+    "numismatics"
+  ]
+}
