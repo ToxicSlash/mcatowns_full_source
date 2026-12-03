@@ -402,6 +402,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                 player.getInventory().setStack(5, ItemStack.EMPTY);
                 InventoryHelper.remove(player.getInventory(), feeCoin, InventoryHelper.count(player.getInventory(), feeCoin));
                 System.out.println("TOWN_CONNECTED_STARTER_TOKENS_OK");
+                BountifulRedemptionFixture.verify(player, data, BASE.add(5, 0, 3), feeCoin);
                 prepareRecruitment(player, data);
                 advance("recruit_blocked");
             }

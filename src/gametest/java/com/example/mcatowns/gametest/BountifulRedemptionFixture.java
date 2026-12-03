@@ -1,0 +1,137 @@
+package com.example.mcatowns.gametest;
+
+import com.example.mcatowns.registry.ModItems;
+import com.example.mcatowns.town.*;
+import com.example.mcatowns.util.InventoryHelper;
+import net.minecraft.block.BlockState;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.registry.Registries;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+
+import java.util.List;
+import java.util.Map;
+
+/** Test-only reflection constructs a deterministic native item bounty using
+ * the provider's own serialisers. Actual redemption uses BoardBlock.onUse,
+ * not a direct call to the Towns integration or completion callback. */
+final class BountifulRedemptionFixture {
+    private BountifulRedemptionFixture() { }
+
+    static void verify(ServerPlayerEntity player, TownSavedData data, BlockPos pos, Item feeCoin) throws Exception {
+        var world = player.getServerWorld();
+        var blockId = new Identifier("bountiful", "bountyboard");
+        check(Registries.BLOCK.containsId(blockId), "Actual Bountiful board missing");
+        var block = Registries.BLOCK.get(blockId);
+        BlockState original = world.getBlockState(pos);
+        var inventory = player.getInventory();
+        var saved = new java.util.ArrayList<ItemStack>();
+        for (int i = 0; i < inventory.size(); i++) saved.add(inventory.getStack(i).copy());
+        var previousPosition = player.getPos();
+        boolean registered = false;
+        try {
+            check(world.setBlockState(pos, block.getDefaultState()), "Cannot place native board");
+            check(world.getBlockEntity(pos) != null, "Native board entity missing");
+            player.teleport(world, pos.getX() + .5, pos.getY(), pos.getZ() + 1.5, 0, 0);
+            player.setSneaking(false);
+            InventoryHelper.remove(inventory, Items.STICK, InventoryHelper.count(inventory, Items.STICK));
+            InventoryHelper.remove(inventory, Items.APPLE, InventoryHelper.count(inventory, Items.APPLE));
+            int initialProsperity = data.getProsperity();
+            int initialTokens = TownTokenService.count(inventory, data);
+            int initialCoins = InventoryHelper.count(inventory, feeCoin);
+            // Redeem at a real but unregistered board: native reward only.
+            inventory.setStack(6, new ItemStack(Items.STICK, 2));
+            player.setStackInHand(Hand.OFF_HAND, bounty(world.getTime()));
+            interact(player, pos);
+            check(player.getOffHandStack().isEmpty() && InventoryHelper.count(inventory, Items.STICK) == 0
+                    && InventoryHelper.count(inventory, Items.APPLE) == 1, "Unregistered native redemption failed");
+            check(TownTokenService.count(inventory, data) == initialTokens && data.getProsperity() == initialProsperity,
+                    "Unregistered board awarded a town bonus");
+            check(data.registerBuilding(RegisteredTownBuilding.legacy("bounty_board", pos)), "Cannot register fixture board");
+            registered = true;
+            // Insufficient objective: preserve bounty, material, and town reward.
+            inventory.setStack(6, new ItemStack(Items.STICK, 1));
+            player.setStackInHand(Hand.OFF_HAND, bounty(world.getTime()));
+            interact(player, pos);
+            check(!player.getOffHandStack().isEmpty() && InventoryHelper.count(inventory, Items.STICK) == 1
+                    && InventoryHelper.count(inventory, Items.APPLE) == 1
+                    && TownTokenService.count(inventory, data) == initialTokens
+                    && data.getProsperity() == initialProsperity, "Incomplete bounty paid a reward");
+            // Same native item, complete its objective, get original payout and town bonus.
+            inventory.setStack(6, new ItemStack(Items.STICK, 2));
+            interact(player, pos);
+            check(player.getOffHandStack().isEmpty() && InventoryHelper.count(inventory, Items.STICK) == 0
+                    && InventoryHelper.count(inventory, Items.APPLE) == 2, "Native success did not consume bounty and supplies");
+            check(TownTokenService.count(inventory, data) == initialTokens + 1
+                    && data.getProsperity() == Math.min(data.getTownRank().maxProsperity(), initialProsperity + 1)
+                    && data.getPendingTownTokens() == 0
+                    && InventoryHelper.count(inventory, feeCoin) == initialCoins,
+                    "Native redemption did not award exactly one bound town token and prosperity");
+            TownTokenService.claimPending(player, data);
+            check(TownTokenService.count(inventory, data) == initialTokens + 1, "Repeated claim duplicated bounty bonus");
+            System.out.println("TOWN_CONNECTED_BOUNTIFUL_REDEMPTION_OK");
+        } finally {
+            if (registered) data.unregisterBuilding(pos);
+            world.setBlockState(pos, original);
+            for (int i = 0; i < saved.size(); i++) inventory.setStack(i, saved.get(i));
+            inventory.markDirty();
+            player.teleport(world, previousPosition.x, previousPosition.y, previousPosition.z, 0, 0);
+        }
+    }
+
+    private static void interact(ServerPlayerEntity player, BlockPos pos) {
+        var world = player.getServerWorld();
+        world.getBlockState(pos).onUse(world, player, Hand.OFF_HAND,
+                new BlockHitResult(pos.toCenterPos(), Direction.UP, pos, false));
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static ItemStack bounty(long time) throws Exception {
+        Class<?> dataClass = Class.forName("io.ejekta.bountiful.bounty.BountyData");
+        Class<?> infoClass = Class.forName("io.ejekta.bountiful.bounty.BountyInfo");
+        Class<?> rarityClass = Class.forName("io.ejekta.bountiful.bounty.BountyRarity");
+        Class<?> entryClass = Class.forName("io.ejekta.bountiful.bounty.BountyDataEntry");
+        Object common = Enum.valueOf((Class) rarityClass, "COMMON");
+        Object tracking = Class.forName("kotlinx.serialization.json.JsonObject").getConstructor(Map.class).newInstance(Map.of());
+        // Use the native private primary constructor only in the test fixture;
+        // these item objectives need no custom setup. Production hook uses no reflection.
+        var ctor = java.util.Arrays.stream(entryClass.getDeclaredConstructors())
+                .filter(c -> c.getParameterCount() == 12 && c.getParameterTypes()[0] == String.class)
+                .findFirst().orElseThrow(() -> new IllegalStateException("Unsupported native bounty entry signature"));
+        ctor.setAccessible(true);
+        Object objective = ctor.newInstance("town_ci_sticks", new Identifier("minecraft", "item"), "minecraft:stick", 2,
+                null, null, null, false, common, tracking, null, 0);
+        Object reward = ctor.newInstance("town_ci_apple", new Identifier("minecraft", "item"), "minecraft:apple", 1,
+                null, null, null, false, common, tracking, null, 0);
+        Object data = dataClass.getConstructor().newInstance();
+        ((List<Object>) dataClass.getMethod("getObjectives").invoke(data)).add(objective);
+        ((List<Object>) dataClass.getMethod("getRewards").invoke(data)).add(reward);
+        Object info = infoClass.getConstructor(rarityClass, long.class, long.class).newInstance(common, time, 12000L);
+        var id = new Identifier("bountiful", "bounty");
+        check(Registries.ITEM.containsId(id), "Native bounty item missing");
+        ItemStack stack = new ItemStack(Registries.ITEM.get(id));
+        serialize(dataClass, data, stack);
+        serialize(infoClass, info, stack);
+        return stack;
+    }
+
+    private static void serialize(Class<?> type, Object value, ItemStack stack) throws Exception {
+        Object companion = type.getField("Companion").get(null);
+        var setter = java.util.Arrays.stream(companion.getClass().getMethods())
+                .filter(m -> m.getName().equals("set") && m.getParameterCount() == 2
+                        && m.getParameterTypes()[0].isAssignableFrom(ItemStack.class)
+                        && m.getParameterTypes()[1].isAssignableFrom(type))
+                .findFirst().orElseThrow(() -> new IllegalStateException("Native bounty serializer unavailable: " + type));
+        setter.invoke(companion, stack, value);
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new IllegalStateException(message);
+    }
+}

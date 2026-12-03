@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "town-desktop-inputs"
 # Core dependencies already pinned by the existing Loom build.
 BUILTINS = {"minecraft", "java", "fabricloader"}
-OPTIONAL = {"farmersdelight", "farm_and_charm", "bountifulfares", "immersive_weathering", "numismatics", "unloadedactivity", "guardvillagers"}
+OPTIONAL = {"farmersdelight", "farm_and_charm", "bountifulfares", "bountiful", "immersive_weathering", "numismatics", "unloadedactivity", "guardvillagers"}
 
 def sha(path):
     with path.open("rb") as f:
@@ -159,9 +159,11 @@ def main():
     for required in ("unloadedactivity", "guardvillagers"):
         if required not in roots:
             raise RuntimeError("Installed " + required + " is required for the compatibility fixture")
-    # Create brings its own GameTests via Numismatics. Keep the original
-    # farming baseline separate; connected gameplay still includes Numismatics.
-    baseline = resolve_closure(records, roots - {"numismatics"})
+    # Preserve the farming baseline; connected gameplay exercises the native
+    # Numismatics and Bountiful provider closure from the installed pack.
+    if "bountiful" not in roots:
+        raise RuntimeError("Installed Bountiful (not Bountiful Fares) is required for the bounty redemption fixture")
+    baseline = resolve_closure(records, roots - {"numismatics", "bountiful"})
     chosen = resolve_closure(records, roots)
     if OUT.exists():
         shutil.rmtree(OUT)
