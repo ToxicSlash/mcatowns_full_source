@@ -64,5 +64,80 @@ final class FurnitureFixture {
             System.out.println("TOWN_CONNECTED_FURNITURE_RULES_OK");
         }finally{saved.forEach((pos,state)->world.setBlockState(pos,state,3));}
     }
+    /** Real survival-mode purchase using an already registered, enclosed home.
+     * Rank is seeded in this fixture (not a complete progression playthrough). */
+    static void verifyUpgrade(ServerPlayerEntity player,TownSavedData data) {
+        var world=player.getServerWorld();
+        var home=data.getRegisteredBuildings().stream().filter(b->b.type().equals("residence")).findFirst().orElseThrow();
+        check(data.purchasedTier(home)==1 && home.tier()==1,"Unexpected starting residence tier");
+        var footprint=TownBuildingService.residenceFootprint(world,home.anchor());
+        var empty=footprint.stream().filter(pos->world.getBlockState(pos).isAir()&&world.getBlockState(pos.up()).isAir())
+                .filter(pos->!pos.equals(home.anchor())).limit(5).toList();
+        check(empty.size()==5,"Upgrade fixture needs five free interior cells");
+        var saved=new LinkedHashMap<BlockPos,BlockState>();
+        var inventory=player.getInventory();
+        var original=new ArrayList<net.minecraft.item.ItemStack>();
+        for(int i=0;i<inventory.size();i++)original.add(inventory.getStack(i).copy());
+        double x=player.getX(),y=player.getY(),z=player.getZ();
+        float yaw=player.getYaw(),pitch=player.getPitch();
+        int previousSlot=inventory.selectedSlot;
+        var coin=TownMoney.feeCoin();
+        check(coin!=null,"Currency provider missing");
+        try {
+            data.advanceTo(TownRank.CAMP);
+            data.addProsperity(30);
+            player.changeGameMode(net.minecraft.world.GameMode.SURVIVAL);
+            player.teleport(world,home.anchor().getX()+.5,home.anchor().getY(),home.anchor().getZ()+.5,0,0);
+            inventory.clear();
+            inventory.selectedSlot=0;
+            inventory.setStack(0,new net.minecraft.item.ItemStack(Registries.ITEM.get(new Identifier("mca","blueprint"))));
+            inventory.setStack(1,TownTokenService.create(data,com.example.mcatowns.registry.ModItems.TOWN_TOKEN,2));
+            inventory.setStack(2,new net.minecraft.item.ItemStack(coin,4));
+            // First reject a home with insufficient furnishings.
+            var before=TownFurniture.inspectRegistered(world,data,home);
+            check(before.inspected()&&before.score().total()<6,"Expected unfurnished starter home");
+            BuildingUpgradeService.buy(player,"residence",home.id(),1);
+            check(data.purchasedTier(home)==1 && TownTokenService.count(inventory,data)==2
+                    && com.example.mcatowns.util.InventoryHelper.count(inventory,coin)==4,"Unfurnished purchase charged inventory");
+            var blocks=List.of(Registries.BLOCK.get(new Identifier("furniture","sofa_red")),
+                    Registries.BLOCK.get(new Identifier("handcrafted","oak_desk")),Blocks.BARREL,Blocks.RED_CARPET,Blocks.LANTERN);
+            for(int i=0;i<5;i++){
+                var pos=empty.get(i);saved.put(pos,world.getBlockState(pos));world.setBlockState(pos,blocks.get(i).getDefaultState(),3);
+            }
+            var ready=TownFurniture.inspectRegistered(world,data,home);
+            check(ready.inspected()&&ready.score().total()>=6,"Native furnishings did not reach T2: "+ready.score().total());
+            // Combined-cost preflight: lack one coin.
+            inventory.setStack(2,new net.minecraft.item.ItemStack(coin,3));
+            BuildingUpgradeService.buy(player,"residence",home.id(),1);
+            check(data.purchasedTier(home)==1 && TownTokenService.count(inventory,data)==2
+                    && com.example.mcatowns.util.InventoryHelper.count(inventory,coin)==3,"Insufficient fee charged tokens");
+            inventory.setStack(2,new net.minecraft.item.ItemStack(coin,4));
+            BuildingUpgradeService.buy(player,"residence",home.id(),1);
+            var paid=data.getBuildingAt(home.anchor());
+            check(data.purchasedTier(paid)==2&&paid.tier()==2,"Real paid residence upgrade failed");
+            check(TownTokenService.count(inventory,data)==0&&com.example.mcatowns.util.InventoryHelper.count(inventory,coin)==0,
+                    "Paid upgrade did not charge exact price");
+            BuildingUpgradeService.buy(player,"residence",home.id(),1);
+            check(data.purchasedTier(data.getBuildingAt(home.anchor()))==2,"Stale upgrade request changed paid tier");
+            for(var e:saved.entrySet())world.setBlockState(e.getKey(),e.getValue(),3);
+            TownBuildingService.refreshInspectionState(world,data,world.getTimeOfDay()/24000);
+            var suspended=data.getBuildingAt(home.anchor());
+            check(suspended.tier()==1&&data.purchasedTier(suspended)==2,"Furnishing removal erased entitlement or kept bonus");
+            var reloaded=TownSavedData.fromNbt(data.snapshotNbt());
+            check(reloaded.purchasedTier(reloaded.getBuildingAt(home.anchor()))==2
+                    &&reloaded.getBuildingAt(home.anchor()).tier()==1,"Suspended tier did not survive save");
+            for(int i=0;i<5;i++)world.setBlockState(empty.get(i),blocks.get(i).getDefaultState(),3);
+            TownBuildingService.refreshInspectionState(world,data,world.getTimeOfDay()/24000);
+            check(data.getBuildingAt(home.anchor()).tier()==2&&TownTokenService.count(inventory,data)==0
+                    &&com.example.mcatowns.util.InventoryHelper.count(inventory,coin)==0,"Restoration required payment or failed");
+            System.out.println("TOWN_CONNECTED_RESIDENCE_UPGRADE_OK");
+        }finally{
+            saved.forEach((pos,state)->world.setBlockState(pos,state,3));
+            for(int i=0;i<original.size();i++)inventory.setStack(i,original.get(i));
+            inventory.selectedSlot=previousSlot;
+            player.teleport(world,x,y,z,yaw,pitch);
+            TownBuildingService.refreshInspectionState(world,data,world.getTimeOfDay()/24000);
+        }
+    }
     private static void check(boolean ok,String message){if(!ok)throw new IllegalStateException(message);}
 }

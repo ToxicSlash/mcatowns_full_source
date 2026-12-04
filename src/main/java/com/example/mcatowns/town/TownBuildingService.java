@@ -320,7 +320,19 @@ public final class TownBuildingService {
             var building=data.getRegisteredBuildings().stream().filter(x->x.id().equals(buildingId)&&x.type().equals(type)).findFirst().orElse(null);
             if(building==null) return null;
             report=TownFurniture.inspectRegistered(world,data,building);
-            if(BuildingUpgradeService.supported(type)) quote=BuildingUpgradeService.quote(player,data,building,report);
+            if(BuildingUpgradeService.supported(type)) {
+                if(report.inspected() && PlayerTownRegistry.get(world).isOwner(data.getTownId(),player)
+                        && player.squaredDistanceTo(building.anchor().toCenterPos())<=64.0){
+                    data.cacheFurnitureScore(building.id(),report.score().total());
+                    var effective=BuildingUpgradeService.applyInspection(data,building,report,true);
+                    if(effective.tier()!=building.tier()){
+                        data.replaceBuilding(effective.withOutput(BuildingPerformance.calculateOutput(world,data,effective)));
+                        refreshDerivedValues(data);
+                        building=data.getBuildingAt(building.anchor());
+                    }
+                }
+                quote=BuildingUpgradeService.quote(player,data,building,report);
+            }
         }
         return com.example.mcatowns.network.FurnitureView.from(buildingId,type,report,quote);
     }

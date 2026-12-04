@@ -254,6 +254,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     researchPhase(player, data);
                 } else if (phase.equals("furniture_screen")) {
                     System.out.println("TOWN_CONNECTED_FURNITURE_SCREEN_OK");
+                    FurnitureFixture.verifyUpgrade(player,data);
                     advance("owner_complete");
                 }
             } catch (Exception e) {

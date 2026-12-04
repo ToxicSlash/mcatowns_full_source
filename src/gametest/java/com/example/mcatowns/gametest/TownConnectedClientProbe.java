@@ -17,10 +17,16 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
     private boolean done;
     private int furnitureStep;
     private static boolean click(TownBlueprintScreen screen,String label,boolean prefix){
-        for(var child:screen.children()) if(child instanceof net.minecraft.client.gui.widget.ButtonWidget b && b.active && b.visible
-                && (prefix?b.getMessage().getString().startsWith(label):b.getMessage().getString().equals(label))){
+        for(var child:((net.minecraft.client.gui.screen.Screen)screen).children()) {
+            if(!(child instanceof net.minecraft.client.gui.widget.ButtonWidget))continue;
+            var b=(net.minecraft.client.gui.widget.ClickableWidget)child;
+            if(!b.active||!b.visible)continue;
+            String message=b.getMessage().getString();
+            if(prefix?!message.startsWith(label):!message.equals(label))continue;
             if(label.isEmpty() && b.getWidth()!=150)continue;
-            return screen.mouseClicked(b.getX()+b.getWidth()/2.0,b.getY()+b.getHeight()/2.0,0);
+            // Don't click the left catalogue's icon buttons when selecting a furniture variant.
+            if(label.isEmpty() && b.getX()<((net.minecraft.client.gui.screen.Screen)screen).width/2)continue;
+            return ((net.minecraft.client.gui.Element)screen).mouseClicked(b.getX()+b.getWidth()/2.0,b.getY()+b.getHeight()/2.0,0);
         }
         return false;
     }
