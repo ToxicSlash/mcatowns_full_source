@@ -22,6 +22,8 @@ public final class TownFurniture {
     private static final int MAX_CELLS = 8192;
     private static final Set<String> OUTDOOR = Set.of("park","campfire","bounty_board");
     private static volatile Catalog catalog = new Catalog(List.of(),Map.of(),Map.of(),Map.of());
+    private static volatile long revision=0;
+    public static long revision(){return revision;}
     private TownFurniture() {}
     public record Entry(FurnitureRules.Option rule, String name, List<String> variants) {}
     public record Profile(Map<String,Integer> caps, List<Integer> thresholds) {
@@ -70,6 +72,7 @@ public final class TownFurniture {
                         profiles.put(pair.getKey(),new Profile(Collections.unmodifiableMap(caps),List.of(t.get(0).getAsInt(),t.get(1).getAsInt(),t.get(2).getAsInt())));
                     }
                     catalog = new Catalog(List.copyOf(entries),Collections.unmodifiableMap(blocks),Map.copyOf(profiles),Map.copyOf(ids));
+                    revision++;
                     MCATowns.LOGGER.info("Town furniture loaded {} families, {} actual blocks, {} building profiles",entries.size(),blocks.size(),profiles.size());
                     for (var entry : entries) if (!entry.variants().isEmpty())
                         MCATowns.LOGGER.info("TOWN_FURNITURE_FAMILY {} variants={} example={}",entry.rule().id(),entry.variants().size(),entry.variants().get(0));

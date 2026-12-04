@@ -48,12 +48,14 @@ public final class ServerTickEventsHandler {
         final List<TownContext> contexts;
         final Map<String, TownSavedData> data;
         final TownTradeSystem.LinkIndex links;
+        final com.example.mcatowns.town.FurnitureInvalidation.Edits furnitureEdits;
         int processed;
         int maxPerTick;
         long peakNanos;
         long totalNanos;
 
-        TownCycle(long start, List<TownContext> contexts, Map<String, TownSavedData> data) {
+        TownCycle(long start, List<TownContext> contexts, Map<String, TownSavedData> data, com.example.mcatowns.town.FurnitureInvalidation.Edits furnitureEdits) {
+            this.furnitureEdits=furnitureEdits;
             this.start = start;
             this.contexts = contexts;
             this.data = data;
@@ -67,6 +69,7 @@ public final class ServerTickEventsHandler {
         ServerTickEvents.END_WORLD_TICK.register(ServerTickEventsHandler::tickWorld);
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents.UNLOAD.register((server, world) -> {
             ACTIVE_CYCLES.remove(world);
+            com.example.mcatowns.town.FurnitureInvalidation.clearWorld(world);
             FarmWeedMaintenanceService.clearWorld(world);
             VillagerBusinessIntegration.clearWorld(world);
             com.example.mcatowns.town.BlueprintSessionService.clearWorld(world);
@@ -97,7 +100,7 @@ public final class ServerTickEventsHandler {
                 List<TownContext> contexts = TownManager.getTickContexts(world);
                 Map<String, TownSavedData> data = new HashMap<>();
                 for (TownContext town : contexts) data.put(town.townId(), TownSavedData.get(world, town.townId()));
-                ACTIVE_CYCLES.put(world, new TownCycle(now, contexts, data));
+                ACTIVE_CYCLES.put(world, new TownCycle(now, contexts, data, com.example.mcatowns.town.FurnitureInvalidation.drain(world)));
             }
             TownCycle cycle = ACTIVE_CYCLES.get(world);
             // No replay after a world-time discontinuity or a late world load.
@@ -131,6 +134,7 @@ public final class ServerTickEventsHandler {
                         && com.example.mcatowns.town.PlayerTownRegistry.get(world).getTownById(context.townId()).isEmpty()) continue;
                 TownSavedData data = cycle.data.get(context.townId());
                 if (data != null) {
+                    com.example.mcatowns.town.FurnitureInvalidation.refresh(world,data,cycle.furnitureEdits);
                     TownBanditSystem.tickActivity(world, context, data);
                     TownBanditSystem.tickEncounterReservations(world, context);
                 }

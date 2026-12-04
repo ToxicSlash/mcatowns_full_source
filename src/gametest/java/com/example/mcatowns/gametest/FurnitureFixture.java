@@ -149,14 +149,16 @@ final class FurnitureFixture {
             BuildingUpgradeService.buy(player,"residence",home.id(),1);
             check(data.purchasedTier(data.getBuildingAt(home.anchor()))==2,"Stale upgrade request changed paid tier");
             for(var e:saved.entrySet())world.setBlockState(e.getKey(),e.getValue(),3);
-            TownBuildingService.refreshInspectionState(world,data,world.getTimeOfDay()/24000);
+            saved.keySet().forEach(pos->FurnitureInvalidation.mark(world,pos));
+            FurnitureInvalidation.refresh(world,data,FurnitureInvalidation.drain(world));
             var suspended=data.getBuildingAt(home.anchor());
             check(suspended.tier()==1&&data.purchasedTier(suspended)==2,"Furnishing removal erased entitlement or kept bonus");
             var reloaded=TownSavedData.fromNbt(data.snapshotNbt());
             check(reloaded.purchasedTier(reloaded.getBuildingAt(home.anchor()))==2
                     &&reloaded.getBuildingAt(home.anchor()).tier()==1,"Suspended tier did not survive save");
             for(int i=0;i<5;i++)world.setBlockState(empty.get(i),blocks.get(i).getDefaultState(),3);
-            TownBuildingService.refreshInspectionState(world,data,world.getTimeOfDay()/24000);
+            saved.keySet().forEach(pos->FurnitureInvalidation.mark(world,pos));
+            FurnitureInvalidation.refresh(world,data,FurnitureInvalidation.drain(world));
             check(data.getBuildingAt(home.anchor()).tier()==2&&TownTokenService.count(inventory,data)==0
                     &&com.example.mcatowns.util.InventoryHelper.count(inventory,coin)==0,"Restoration required payment or failed");
             System.out.println("TOWN_CONNECTED_RESIDENCE_UPGRADE_OK");

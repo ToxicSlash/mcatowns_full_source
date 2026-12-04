@@ -25,6 +25,16 @@ public final class TownBlockEvents {
     private TownBlockEvents() { }
 
     public static void register() {
+        // UseBlockCallback runs before placement. Reinspect on the next
+        // simulation cycle, after the server has applied the interaction.
+        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
+            if(world instanceof ServerWorld serverWorld
+                    && player.getStackInHand(hand).getItem() instanceof net.minecraft.item.BlockItem) {
+                com.example.mcatowns.town.FurnitureInvalidation.mark(serverWorld,hit.getBlockPos());
+                com.example.mcatowns.town.FurnitureInvalidation.mark(serverWorld,hit.getBlockPos().offset(hit.getSide()));
+            }
+            return net.minecraft.util.ActionResult.PASS;
+        });
         PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) -> {
             if (world instanceof ServerWorld serverWorld
                     && PlayerTownRegistry.get(serverWorld).getTownAt(pos).isPresent()) {
@@ -37,6 +47,7 @@ public final class TownBlockEvents {
         });
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
             if (!(world instanceof ServerWorld serverWorld)) return;
+            com.example.mcatowns.town.FurnitureInvalidation.mark(serverWorld,pos);
             findTownForBreak(serverWorld, pos).ifPresent(town -> {
                 TownSavedData data = TownSavedData.get(serverWorld, town.townId());
                 if (data.unregisterBuilding(pos)) {

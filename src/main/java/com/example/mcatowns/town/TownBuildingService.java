@@ -484,8 +484,20 @@ public final class TownBuildingService {
                 }
                 if (verified == null) verified = "residence".equals(updated.type()) && data.purchasedTier(updated)>1
                         ? residenceFootprint(world,updated.anchor()) : mapFootprint(world, data, updated);
+                boolean conflict=!verified.isEmpty()&&overlapsRegisteredStructure(world,data,verified,updated.id());
+                if(conflict){
+                    // Keep the original saved footprint and paid entitlement.
+                    // A merged room/field cannot acquire another building's cells.
+                    if("farm".equals(building.type())) {
+                        updated=building.inspected(day,0,0,1).withStatus(BuildingStatus.NEEDS_INSPECTION);
+                    } else {
+                        updated=building;
+                    }
+                    verified=List.of();
+                }
                 var furnishing = TownFurniture.inspect(world, data, updated.type(), updated.anchor(), updated.id(), verified);
                 updated=BuildingUpgradeService.applyInspection(data,updated,furnishing,!verified.isEmpty());
+                if(conflict&&BuildingUpgradeService.supported(updated.type()))data.cacheFurnitureScore(updated.id(),0);
                 if (furnishing.inspected()) data.cacheFurnitureScore(updated.id(), furnishing.score().total());
                 int output = BuildingPerformance.calculateOutput(world, data, updated);
                 updated = updated.inspected(day, output, updated.cropState(), updated.tier());

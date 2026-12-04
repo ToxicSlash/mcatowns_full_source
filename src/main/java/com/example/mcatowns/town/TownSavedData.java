@@ -86,6 +86,11 @@ public class TownSavedData extends PersistentState {
     private final Map<UUID, List<BlockPos>> buildingFootprints = new HashMap<>();
     // Last verified score survives restart/unload; refreshed on loaded inspections.
     private final Map<UUID,Integer> furnitureScores = new HashMap<>();
+    // Runtime-only: startup/reload revalidate paid entitlements when loaded.
+    private final Map<UUID,Long> furnitureRevisions = new HashMap<>();
+    long furnitureRevision(UUID id){return furnitureRevisions.getOrDefault(id,-1L);}
+    void setFurnitureRevision(UUID id,long revision){furnitureRevisions.put(id,revision);}
+    void invalidateFurniture(UUID id){furnitureRevisions.remove(id);}
     // Paid entitlement is separate from the building's active/effective tier.
     private final Map<UUID,Integer> purchasedBuildingTiers = new HashMap<>();
     public int purchasedTier(RegisteredTownBuilding building) {
@@ -1013,6 +1018,7 @@ public class TownSavedData extends PersistentState {
         if (removed == null) return false;
         buildingFootprints.remove(removed.id());
         furnitureScores.remove(removed.id());
+        furnitureRevisions.remove(removed.id());
         purchasedBuildingTiers.remove(removed.id());
         specialistHomes.values().removeIf(home -> removed.id().equals(home.buildingId()));
         markDirty();
