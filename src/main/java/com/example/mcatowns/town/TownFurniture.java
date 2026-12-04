@@ -114,29 +114,35 @@ public final class TownFurniture {
         // Give enclosed/field footprints priority over outdoor areas, and resolve
         // outdoor overlaps deterministically by nearest registered anchor.
         Set<BlockPos> excluded=new HashSet<>();
-        var neighbors=data.getRegisteredBuildings();
-        for(var other:neighbors) {
-            if(other.id().equals(buildingId)) continue;
-            for(var floor:data.getBuildingFootprint(other.id())) {
+        var neighbors=TownBuildingService.nearbyBuildingClaims(world,data,cells);
+        for(var claim:neighbors) {
+            if(claim.isSelf(data,buildingId)) continue;
+            for(var floor:claim.footprint()) {
                 if(cells.contains(floor)) excluded.add(floor);
                 if(cells.contains(floor.up())) excluded.add(floor.up());
             }
         }
         var counts=new HashMap<String,Integer>();
         Catalog c=catalog;
-        var outdoor=neighbors.stream().filter(other -> !other.id().equals(buildingId)
-                && OUTDOOR.contains(other.type()) && other.anchor().getSquaredDistance(anchor)<=24*24).toList();
+        // Precompute rival outdoor claims once, including both parts of any
+        // multipart furniture, rather than evaluating rival streams per block.
+        if(OUTDOOR.contains(type)) for(var claim:neighbors) {
+            var other=claim.building();
+            if(claim.isSelf(data,buildingId)||!OUTDOOR.contains(other.type())
+                    ||other.anchor().getSquaredDistance(anchor)>24*24) continue;
+            int radius="park".equals(other.type())?6:4;
+            var p=other.anchor();
+            for(var mutable:BlockPos.iterate(p.add(-radius,-1,-radius),p.add(radius,2,radius))) {
+                if(!cells.contains(mutable)) continue;
+                double own=anchor.getSquaredDistance(mutable), rival=p.getSquaredDistance(mutable);
+                int tie=claim.town().getTownId().compareTo(data.getTownId());
+                if(tie==0) tie=other.id().compareTo(buildingId);
+                if(rival<own || rival==own && tie<0) excluded.add(mutable.toImmutable());
+            }
+        }
         for(var pos:cells) {
             if(world.isOutOfHeightLimit(pos)||!world.getWorldBorder().contains(pos)||!world.isChunkLoaded(pos)) return preview(type);
             if(excluded.contains(pos)) continue;
-            if(OUTDOOR.contains(type) && outdoor.stream().anyMatch(other -> {
-                int radius="park".equals(other.type())?6:4;
-                var p=other.anchor();
-                if(Math.abs(pos.getX()-p.getX())>radius || Math.abs(pos.getZ()-p.getZ())>radius
-                        || pos.getY()<p.getY()-1 || pos.getY()>p.getY()+2)return false;
-                double own=anchor.getSquaredDistance(pos), rival=p.getSquaredDistance(pos);
-                return rival<own || rival==own && other.id().compareTo(buildingId)<0;
-            })) continue;
             var state=world.getBlockState(pos);
             String option=c.blocks().get(state.getBlock());
             if(option==null) continue;

@@ -135,7 +135,10 @@ public final class TownBuildingService {
         DetectedStructure detected = describeDetectedStructure(world, pos).orElse(null);
         List<BlockPos> footprint = farm != null ? farm.tiles()
                 : !OPEN_STRUCTURE_TYPES.contains(type) && detected != null && detected.enclosed() ? detected.footprint() : List.of();
-        if (!footprint.isEmpty() && overlapsRegisteredStructure(world, data, footprint, null)) {
+        // Open buildings have no enclosed footprint, but their actual anchor
+        // must still be unique across neighbouring player towns.
+        if (overlapsRegisteredStructure(world, data, List.of(pos), null)
+                || (!footprint.isEmpty() && overlapsRegisteredStructure(world, data, footprint, null))) {
             player.sendMessage(Text.literal("This structure overlaps an already registered building."), true);
             return;
         }
@@ -361,11 +364,46 @@ public final class TownBuildingService {
                         || data.getBuildingFootprint(building.id()).stream().anyMatch(cells::contains)));
     }
 
+    record BuildingClaim(TownSavedData town, RegisteredTownBuilding building) {
+        boolean isSelf(TownSavedData data, UUID id) {
+            return town.getTownId().equals(data.getTownId()) && building.id().equals(id);
+        }
+        List<BlockPos> footprint() { return town.getBuildingFootprint(building.id()); }
+    }
+
+    // On-demand only. A town's registration targets lie within 64 blocks of
+    // its centre. Farms can bridge one gap per step, at most 256 tiles; allow
+    // their maximum horizontal extent plus the outdoor furniture margin.
+    // Do not read persistent data for distant towns or load terrain chunks.
+    static List<BuildingClaim> nearbyBuildingClaims(ServerWorld world, TownSavedData data,
+                                                     java.util.Collection<BlockPos> cells) {
+        if (cells.isEmpty()) return List.of();
+        int minX=Integer.MAX_VALUE, maxX=Integer.MIN_VALUE, minZ=Integer.MAX_VALUE, maxZ=Integer.MIN_VALUE;
+        for (BlockPos cell : cells) {
+            minX=Math.min(minX,cell.getX()); maxX=Math.max(maxX,cell.getX());
+            minZ=Math.min(minZ,cell.getZ()); maxZ=Math.max(maxZ,cell.getZ());
+        }
+        final int margin=64+2*256+8;
+        List<BuildingClaim> claims=new ArrayList<>();
+        for (RegisteredTownBuilding b : data.getRegisteredBuildings()) claims.add(new BuildingClaim(data,b));
+        for (TownContext context : PlayerTownRegistry.get(world).getAllContexts()) {
+            if (context.townId().equals(data.getTownId())) continue;
+            BlockPos center=context.center();
+            if (center.getX()<(long)minX-margin || center.getX()>(long)maxX+margin
+                    || center.getZ()<(long)minZ-margin || center.getZ()>(long)maxZ+margin) continue;
+            TownSavedData neighbor=TownSavedData.get(world,context.townId());
+            for (RegisteredTownBuilding b : neighbor.getRegisteredBuildings()) claims.add(new BuildingClaim(neighbor,b));
+        }
+        return claims;
+    }
+
     public static boolean overlapsRegisteredStructure(ServerWorld world, TownSavedData data, List<BlockPos> footprint, UUID except) {
         Set<BlockPos> cells = new HashSet<>(footprint);
-        for (RegisteredTownBuilding building : data.getRegisteredBuildings()) {
-            if (building.id().equals(except)) continue;
-            List<BlockPos> saved = data.getBuildingFootprint(building.id());
+        for (BuildingClaim claim : nearbyBuildingClaims(world,data,cells)) {
+            RegisteredTownBuilding building=claim.building();
+            if (claim.isSelf(data,except)) continue;
+            if (cells.contains(building.anchor())) return true;
+            List<BlockPos> saved = claim.footprint();
             if (saved.isEmpty() && farmBoundsLoaded(building, world::isChunkLoaded)) {
                 saved = describeDetectedStructure(world, building.anchor())
                         .filter(s -> s.enclosed() || "farm".equals(building.type()) && "farm".equals(s.type()))

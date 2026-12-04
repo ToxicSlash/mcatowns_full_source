@@ -66,6 +66,27 @@ final class FurnitureFixture {
             var clipped=TownFurniture.inspect(world,data,"residence",bedHead,actual.id(),List.of(bedHead));
             check(clipped.inspected()&&clipped.score().categories().getOrDefault("bedding",0)==0,
                     "A bed crossing an inspection boundary must not grant bedding points");
+            // A second founded town with its own saved footprint cannot reuse
+            // this bed or register the same physical building.
+            var registry=PlayerTownRegistry.get(world);
+            var rivalAnchor=actual.anchor().add(32,0,0);
+            check(registry.getTownAt(rivalAnchor).isEmpty(),"Rival fixture anchor occupied");
+            var rivalContext=registry.createTown(world,player,rivalAnchor);
+            var rival=TownSavedData.get(world,rivalContext.townId());
+            try {
+                var ownFootprint=TownBuildingService.residenceFootprint(world,actual.anchor());
+                check(TownBuildingService.overlapsRegisteredStructure(world,rival,ownFootprint,null),
+                        "Cross-town duplicate structure accepted");
+                check(TownBuildingService.overlapsRegisteredStructure(world,rival,List.of(actual.anchor()),null),
+                        "Cross-town duplicate anchor accepted");
+                var rivalScore=TownFurniture.inspect(world,rival,"residence",actual.anchor(),new UUID(0,2),ownFootprint);
+                check(rivalScore.inspected()&&rivalScore.score().categories().getOrDefault("bedding",0)==0,
+                        "Another town reused residence bedding");
+                check(!TownBuildingService.overlapsRegisteredStructure(world,data,ownFootprint,actual.id()),
+                        "Own registered residence blocked itself");
+            } finally {
+                registry.removeOwnedTown(rivalAnchor,player.getUuid());
+            }
             data.cacheFurnitureScore(actual.id(),actualScore.score().total());
             var loaded=TownSavedData.fromNbt(data.snapshotNbt());
             check(loaded.getFurnitureScore(actual.id())==actualScore.score().total(),"Furniture score lost on save");
