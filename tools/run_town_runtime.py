@@ -155,6 +155,10 @@ def connected_probe(root, mods, binary, project):
                 raise RuntimeError("Compact blueprint channel not negotiated in live client")
             if "TOWN_TICK_PROFILE towns=" not in server_text:
                 raise RuntimeError("Live town cycle profiler evidence missing")
+            if "TOWN_CONNECTED_FURNITURE_CLIENT_OK" not in client_log.read_text(encoding="utf-8", errors="replace"):
+                raise RuntimeError("Furniture sidebar client interaction proof missing")
+            if not (shared / "town-connected-furniture.png").is_file() or not (shared / "ack-furniture_screen").is_file():
+                raise RuntimeError("Furniture sidebar framebuffer evidence missing")
             if not (shared / "town-connected-map.png").is_file() or not (shared / "ack-map").is_file():
                 raise RuntimeError("No server-fed map evidence")
             print("TOWN_CONNECTED_END_TO_END_OK")
@@ -165,8 +169,9 @@ def connected_probe(root, mods, binary, project):
                 except subprocess.TimeoutExpired:
                     subprocess.run(["taskkill", "/PID", str(server.pid), "/T", "/F"], timeout=30)
                     server.wait(timeout=30)
-            if (shared / "town-connected-map.png").is_file():
-                shutil.copy2(shared / "town-connected-map.png", OUT)
+            for name in ("town-connected-map.png", "town-connected-furniture.png"):
+                if (shared / name).is_file():
+                    shutil.copy2(shared / name, OUT)
             for log in (server_log, client_log, OUT / "connected-visitor.log"):
                 if log.is_file():
                     value = log.read_text(encoding="utf-8", errors="replace")

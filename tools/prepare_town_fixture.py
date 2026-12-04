@@ -181,6 +181,20 @@ def main():
             with zipfile.ZipFile(target) as z:
                 prefix = "assets/" + metadata(target)["id"] + "/blockstates/"
                 print("TOWN_FURNITURE_ARCHIVE", metadata(target)["id"], json.dumps(sorted(n[len(prefix):-5] for n in z.namelist() if n.startswith(prefix) and n.endswith(".json"))))
+                if metadata(target)["id"] == "immersive_furniture":
+                    # Read only the provider's own archive names; never read worlds,
+                    # player data or resource packs from the installed instance.
+                    names = z.namelist()
+                    relevant = [n for n in names if n.endswith(".class") and "$" not in n and
+                                any(k in n.lower() for k in ("furniture", "definition", "registry", "placement"))]
+                    definitions = [n for n in names if n.endswith(".json") and
+                                   (n.startswith("data/") or "/furniture/" in n or "/furnitures/" in n)]
+                    print("TOWN_DYNAMIC_FURNITURE_CLASSES", json.dumps(sorted(relevant)[:200]))
+                    print("TOWN_DYNAMIC_FURNITURE_RESOURCES", json.dumps(sorted(definitions)[:200]))
+                if metadata(target)["id"] == "handcrafted":
+                    name = prefix + "oak_fancy_bed.json"
+                    if name in z.namelist():
+                        print("TOWN_FANCY_BED_BLOCKSTATE", z.read(name).decode("utf-8")[:2500])
     (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(json.dumps(manifest, indent=2))
     print("TOWN_DESKTOP_INPUTS_READY")

@@ -36,7 +36,7 @@
       "max": 1,
       "name": "Sofa / couch",
       "selectors": [
-        "(?:handcrafted|furniture|immersive_furniture):.*(?:sofa|couch|armchair).*"
+        "(?:handcrafted|furniture):.*(?:sofa|couch|armchair).*"
       ]
     },
     {
@@ -48,7 +48,7 @@
       "max": 2,
       "name": "Chair / bench",
       "selectors": [
-        "(?:handcrafted|furniture|immersive_furniture|candlelight):.*(?:chair|bench|stool).*"
+        "(?:handcrafted|furniture|candlelight):.*(?:chair|bench|stool).*"
       ]
     },
     {
@@ -60,7 +60,7 @@
       "max": 1,
       "name": "Writing desk",
       "selectors": [
-        "(?:handcrafted|furniture|immersive_furniture):.*(?:desk|writing_table).*"
+        "(?:handcrafted|furniture):.*(?:desk|writing_table).*"
       ]
     },
     {
@@ -72,7 +72,7 @@
       "max": 2,
       "name": "Table / counter",
       "selectors": [
-        "(?:handcrafted|furniture|immersive_furniture|candlelight):.*(?:table|counter).*"
+        "(?:handcrafted|furniture|candlelight):.*(?:table|counter).*"
       ]
     },
     {
@@ -84,7 +84,8 @@
       "max": 1,
       "name": "Wardrobe",
       "selectors": [
-        "(?:handcrafted|furniture|immersive_furniture):.*(?:wardrobe|closet).*"
+        "(?:handcrafted|furniture):.*(?:wardrobe|closet).*",
+        "furniture:.*_dresser"
       ]
     },
     {
@@ -97,7 +98,9 @@
       "name": "Cabinet / chest",
       "selectors": [
         "minecraft:(?:chest|trapped_chest|barrel)",
-        "(?:handcrafted|furniture|immersive_furniture|dustydecorations):.*(?:cabinet|cupboard|drawer|chest|barrel).*"
+        "(?:handcrafted|furniture|dustydecorations):.*(?:cabinet|cupboard|drawer|chest|barrel).*",
+        "handcrafted:.*_nightstand",
+        "furniture:coffer"
       ]
     },
     {
@@ -109,7 +112,7 @@
       "max": 1,
       "name": "Shelves",
       "selectors": [
-        "(?:handcrafted|furniture|immersive_furniture):.*(?:shelf|shelves).*"
+        "(?:handcrafted|furniture):.*(?:shelf|shelves).*"
       ]
     },
     {
@@ -135,7 +138,8 @@
       "selectors": [
         "minecraft:(?:torch|wall_torch|lantern|soul_lantern|.*candle)",
         "mcwlights:.*(?:lamp|lantern|torch|light).*",
-        "(?:handcrafted|furniture|candlelight|supplementaries):.*(?:lantern|lamp|candle).*"
+        "(?:handcrafted|furniture|candlelight|supplementaries):.*(?:lantern|lamp|candle).*",
+        "furniture:lamp_.*"
       ]
     },
     {
@@ -148,7 +152,7 @@
       "name": "Rug / carpet",
       "selectors": [
         "minecraft:.*_carpet",
-        "(?:handcrafted|furniture|immersive_furniture):.*(?:rug|carpet).*"
+        "(?:handcrafted|furniture):.*(?:rug|carpet).*"
       ]
     },
     {
@@ -160,7 +164,19 @@
       "max": 1,
       "name": "Curtains",
       "selectors": [
-        "(?:handcrafted|furniture|immersive_furniture):.*curtain.*"
+        "(?:handcrafted|furniture):.*curtain.*"
+      ]
+    },
+    {
+      "id": "cushion",
+      "category": "textiles",
+      "family": "cushion",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Cushion",
+      "selectors": [
+        "handcrafted:.*_cushion"
       ]
     },
     {
@@ -173,7 +189,8 @@
       "name": "Heater / fireplace",
       "selectors": [
         "heater:.*heater.*",
-        "(?:handcrafted|furniture|immersive_furniture):.*fireplace.*"
+        "(?:handcrafted|furniture):.*fireplace.*",
+        "furniture:(?:brick|copper)_chimney"
       ]
     },
     {
@@ -210,7 +227,8 @@
       "max": 2,
       "name": "Decorative art",
       "selectors": [
-        "(?:handcrafted|furniture|dustydecorations|supplementaries):.*(?:statue|ornament|globe|pedestal|trophy|hourglass).*"
+        "(?:handcrafted|furniture|dustydecorations|supplementaries):.*(?:statue|ornament|globe|pedestal|trophy|hourglass).*",
+        "furniture:(?:.*_clock|.*_mirror|.*_grandfather_clock|boat_in_a_jar|display|explorers_box|.*_fish_tank)"
       ]
     },
     {
@@ -235,7 +253,8 @@
       "name": "Music",
       "selectors": [
         "minecraft:(?:jukebox|note_block)",
-        "chimes:.*chime.*"
+        "chimes:.*chime.*",
+        "furniture:gramophone"
       ]
     },
     {
@@ -454,6 +473,18 @@
       "selectors": [
         "minecraft:smoker",
         "(?:farmersdelight|farm_and_charm|candlelight):.*(?:cooking_pot|stove|roaster).*"
+      ]
+    },
+    {
+      "id": "crockery",
+      "category": "surfaces",
+      "family": "crockery",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Table settings",
+      "selectors": [
+        "handcrafted:.*_(?:bowl|cup|plate|crockery_combo)"
       ]
     }
   ],

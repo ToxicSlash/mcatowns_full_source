@@ -51,6 +51,8 @@ public final class TownFurniture {
                         var variants = new ArrayList<String>();
                         for (Block block : Registries.BLOCK) {
                             String id = Registries.BLOCK.getId(block).toString();
+                            if (id.startsWith("immersive_furniture:") && Set.of("immersive_furniture:furniture","immersive_furniture:furniture_entity",
+                                    "immersive_furniture:furniture_light","immersive_furniture:furniture_proxy").contains(id)) continue;
                             if (blocks.containsKey(block) || patterns.stream().noneMatch(p -> p.matcher(id).matches())) continue;
                             blocks.put(block,rule.id());
                             if (block.asItem() != net.minecraft.item.Items.AIR)
