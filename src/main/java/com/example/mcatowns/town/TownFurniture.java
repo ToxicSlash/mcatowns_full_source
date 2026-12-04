@@ -140,10 +140,25 @@ public final class TownFurniture {
             var state=world.getBlockState(pos);
             String option=c.blocks().get(state.getBlock());
             if(option==null) continue;
-            // Beds have two blocks; count only the head. Other double blocks
-            // with standard half property count only their lower block.
-            if(state.contains(Properties.BED_PART)&&state.get(Properties.BED_PART)!=BedPart.HEAD) continue;
-            if(state.contains(Properties.DOUBLE_BLOCK_HALF)&&state.get(Properties.DOUBLE_BLOCK_HALF)==net.minecraft.block.enums.DoubleBlockHalf.UPPER) continue;
+            // Both parts must belong to this inspection. A clipped, orphaned or
+            // conflicting multipart furnishing must not grant points.
+            if(state.contains(Properties.BED_PART)){
+                if(state.get(Properties.BED_PART)!=BedPart.HEAD||!state.contains(Properties.HORIZONTAL_FACING)) continue;
+                var foot=pos.offset(state.get(Properties.HORIZONTAL_FACING).getOpposite());
+                if(!cells.contains(foot)||excluded.contains(foot)||!world.isChunkLoaded(foot)) continue;
+                var other=world.getBlockState(foot);
+                if(other.getBlock()!=state.getBlock()||!other.contains(Properties.BED_PART)
+                        ||other.get(Properties.BED_PART)!=BedPart.FOOT||!other.contains(Properties.HORIZONTAL_FACING)
+                        ||other.get(Properties.HORIZONTAL_FACING)!=state.get(Properties.HORIZONTAL_FACING)) continue;
+            }
+            if(state.contains(Properties.DOUBLE_BLOCK_HALF)){
+                if(state.get(Properties.DOUBLE_BLOCK_HALF)!=net.minecraft.block.enums.DoubleBlockHalf.LOWER) continue;
+                var upper=pos.up();
+                if(!cells.contains(upper)||excluded.contains(upper)||!world.isChunkLoaded(upper)) continue;
+                var other=world.getBlockState(upper);
+                if(other.getBlock()!=state.getBlock()||!other.contains(Properties.DOUBLE_BLOCK_HALF)
+                        ||other.get(Properties.DOUBLE_BLOCK_HALF)!=net.minecraft.block.enums.DoubleBlockHalf.UPPER) continue;
+            }
             counts.merge(option,1,Integer::sum);
         }
         return report(type,counts,true);

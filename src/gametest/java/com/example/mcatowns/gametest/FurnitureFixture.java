@@ -58,6 +58,14 @@ final class FurnitureFixture {
             var actual=data.getRegisteredBuildings().stream().filter(b->b.type().equals("residence")).findFirst().orElseThrow();
             var actualScore=TownFurniture.inspectRegistered(world,data,actual);
             check(actualScore.inspected() && actualScore.score().options().get("bed").count()==1,"Native bed halves not deduplicated");
+            var bedHead=TownBuildingService.residenceFootprint(world,actual.anchor()).stream()
+                    .flatMap(p->java.util.stream.Stream.of(p,p.up()))
+                    .filter(p->world.getBlockState(p).contains(net.minecraft.state.property.Properties.BED_PART)
+                            && world.getBlockState(p).get(net.minecraft.state.property.Properties.BED_PART)==net.minecraft.block.enums.BedPart.HEAD)
+                    .findFirst().orElseThrow();
+            var clipped=TownFurniture.inspect(world,data,"residence",bedHead,actual.id(),List.of(bedHead));
+            check(clipped.inspected()&&clipped.score().categories().getOrDefault("bedding",0)==0,
+                    "A bed crossing an inspection boundary must not grant bedding points");
             data.cacheFurnitureScore(actual.id(),actualScore.score().total());
             var loaded=TownSavedData.fromNbt(data.snapshotNbt());
             check(loaded.getFurnitureScore(actual.id())==actualScore.score().total(),"Furniture score lost on save");
