@@ -40,6 +40,11 @@ public class TownBlueprintScreen extends Screen {
     private List<TownBlueprintView.ResidentEntry> visibleResidents = List.of();
     private TownBlueprintView.BuildingEntry selectedRegisteredBuilding;
     private boolean showOutputBonuses;
+    private boolean furnitureTab;
+    private com.example.mcatowns.network.FurnitureView furniture;
+    private int furnitureCategory=-1, furnitureOffset=0, furnitureTier=1;
+    private String furnitureType="";
+    private java.util.UUID furnitureBuilding=new java.util.UUID(0,0);
     private boolean showSpecialists;
     private boolean showBuildingCatalog;
     private boolean advancedControls;
@@ -89,6 +94,7 @@ public class TownBlueprintScreen extends Screen {
             addBuildingModeButtons(left, top);
             if (showBuildingCatalog) addCatalogButtons(left, top);
             else addBuildingButtons(left, top);
+            addFurnitureButtons(left,top);
         }
         if (page.equals("town")) addTownButtons(left, top);
         if (page.equals("requests") && view.canManage() && !view.requestName().isBlank()) {
@@ -106,6 +112,7 @@ public class TownBlueprintScreen extends Screen {
                     .build());
         }
         addDrawableChild(ButtonWidget.builder(Text.literal("R"), button -> {
+                    if(page.equals("buildings")&&furnitureTab){openFurniture();return;}
                     McaBlueprintScreenBridge.openNextOn(page.equals("buildings") && showBuildingCatalog ? "catalog" : page);
                     ModNetworking.sendOpenTownBlueprint();
                 })
@@ -147,6 +154,7 @@ public class TownBlueprintScreen extends Screen {
     private void addBuildingModeButtons(int left, int top) {
         ButtonWidget registered = ButtonWidget.builder(Text.literal("Registered"), ignored -> {
                     showBuildingCatalog = false;
+                    resetFurniture();
                     clearChildren();
                     init();
                 })
@@ -156,6 +164,7 @@ public class TownBlueprintScreen extends Screen {
 
         ButtonWidget catalog = ButtonWidget.builder(Text.literal("Catalog"), ignored -> {
                     showBuildingCatalog = true;
+                    resetFurniture();
                     showOutputBonuses = false;
                     clearChildren();
                     init();
@@ -172,6 +181,7 @@ public class TownBlueprintScreen extends Screen {
             ButtonWidget button = ButtonWidget.builder(Text.literal(shortCategory(value)), ignored -> {
                         category = value;
                         selectedBuilding = null;
+                        resetFurniture();
                         clearChildren();
                         init();
                     })
@@ -186,7 +196,11 @@ public class TownBlueprintScreen extends Screen {
         if (selectedBuilding == null && !options.isEmpty()) selectedBuilding = options.get(0);
         for (int i = 0; i < options.size(); i++) {
             TownBlueprintView.BuildingOption option = options.get(i);
-            ButtonWidget button = ButtonWidget.builder(Text.empty(), ignored -> selectedBuilding = option)
+            ButtonWidget button = ButtonWidget.builder(Text.empty(), ignored -> {
+                        selectedBuilding = option;
+                        resetFurniture();
+                        clearChildren(); init();
+                    })
                     .dimensions(left + 16 + (i % 5) * 28, top + 80 + (i / 5) * 30, 24, 24)
                     .tooltip(Tooltip.of(Text.literal(option.name())))
                     .build();
@@ -321,6 +335,7 @@ public class TownBlueprintScreen extends Screen {
             TownBlueprintView.BuildingEntry building = buildings.get(i);
             ButtonWidget button = ButtonWidget.builder(Text.literal(building.name()), ignored -> {
                         selectedRegisteredBuilding = building;
+                        resetFurniture();
                         showOutputBonuses = false;
                         clearChildren();
                         init();
@@ -331,7 +346,7 @@ public class TownBlueprintScreen extends Screen {
             button.active = !building.equals(selectedRegisteredBuilding);
             addDrawableChild(button);
         }
-        if (selectedRegisteredBuilding != null) {
+        if (selectedRegisteredBuilding != null && !furnitureTab) {
             ButtonWidget bonuses = ButtonWidget.builder(Text.literal(showOutputBonuses ? "Overview" : "Bonuses"), ignored -> {
                         showOutputBonuses = !showOutputBonuses;
                         clearChildren();
@@ -339,6 +354,96 @@ public class TownBlueprintScreen extends Screen {
                     })
                     .dimensions(left + 250, top + 188, 82, 18).build();
             addDrawableChild(bonuses);
+        }
+    }
+
+    private void resetFurniture() {
+        furnitureTab=false; furniture=null; furnitureCategory=-1; furnitureOffset=0; furnitureTier=1;
+    }
+
+    private void openFurniture() {
+        furnitureTab=true; furnitureCategory=-1; furnitureOffset=0;
+        furnitureType=showBuildingCatalog?selectedBuilding.id():selectedRegisteredBuilding.type();
+        furnitureBuilding=showBuildingCatalog?new java.util.UUID(0,0):selectedRegisteredBuilding.id();
+        furnitureTier=showBuildingCatalog?1:Math.min(3,selectedRegisteredBuilding.tier()+1);
+        furniture=null;
+        ModNetworking.sendFurniture(furnitureType,furnitureBuilding);
+        clearChildren();init();
+    }
+
+    public void acceptFurniture(com.example.mcatowns.network.FurnitureView incoming) {
+        if(!furnitureTab||!page.equals("buildings")||!incoming.type().equals(furnitureType)||!incoming.building().equals(furnitureBuilding))return;
+        furniture=incoming; furnitureCategory=-1; furnitureOffset=0;
+        clearChildren();init();
+    }
+
+    private void addFurnitureButtons(int left,int top) {
+        if(showBuildingCatalog?(selectedBuilding==null||selectedBuilding.legacy()):selectedRegisteredBuilding==null)return;
+        int x=left+190;
+        // Catalogue uses the original left-side category grid; sidebar tabs stay on the right.
+        var overview=ButtonWidget.builder(Text.literal("Overview"),ignored->{resetFurniture();clearChildren();init();})
+                .dimensions(x,top+54,73,18).build();
+        overview.active=furnitureTab;addDrawableChild(overview);
+        var tab=ButtonWidget.builder(Text.literal("Furniture"),ignored->openFurniture())
+                .dimensions(x+77,top+54,73,18).build();
+        tab.active=!furnitureTab;addDrawableChild(tab);
+        if(!furnitureTab||furniture==null)return;
+        for(int i=1;i<=3;i++){
+            final int tier=i;
+            var button=ButtonWidget.builder(Text.literal("T"+i),ignored->{furnitureTier=tier;clearChildren();init();})
+                    .dimensions(x+(i-1)*50,top+75,46,16).build();
+            button.active=i!=furnitureTier;addDrawableChild(button);
+        }
+        if(furnitureCategory<0){
+            for(int i=furnitureOffset;i<Math.min(furniture.categories().size(),furnitureOffset+4);i++){
+                final int index=i;var cat=furniture.categories().get(i);
+                var button=ButtonWidget.builder(Text.literal(titleCase(cat.id())+" "+(furniture.inspected()?cat.score():"?")+"/"+cat.cap()+" >"),
+                        ignored->{furnitureCategory=index;furnitureOffset=0;clearChildren();init();})
+                        .dimensions(x,top+108+(i-furnitureOffset)*17,150,16).build();
+                addDrawableChild(button);
+            }
+        } else {
+            var cat=furniture.categories().get(furnitureCategory);
+            addDrawableChild(ButtonWidget.builder(Text.literal("< Back"),ignored->{furnitureCategory=-1;furnitureOffset=0;clearChildren();init();})
+                    .dimensions(x,top+94,50,16).build());
+            for(int i=furnitureOffset;i<Math.min(cat.options().size(),furnitureOffset+3);i++){
+                var option=cat.options().get(i);
+                int y=top+112+(i-furnitureOffset)*21;
+                var tooltip=new ArrayList<Text>();
+                tooltip.add(Text.literal(option.name()+" · quality "+option.quality()));
+                tooltip.add(Text.literal("+"+option.points()+" each · maximum "+option.max()));
+                tooltip.add(Text.literal("Family: "+option.family()+" (highest quality replaces lower)"));
+                tooltip.add(Text.literal(furniture.inspected()?"Found "+option.count()+" · +"+option.contributes()+" · "+option.state():"Not inspected"));
+                tooltip.add(Text.literal("Accepted variants: "+option.variants().size()));
+                for(String id:option.variants().stream().limit(8).toList())tooltip.add(itemStack(id).getName());
+                if(option.variants().size()>8)tooltip.add(Text.literal("More colour/material variants share this cap."));
+                var tip=Text.empty();
+                for(int line=0;line<tooltip.size();line++){if(line>0)tip.append("\n");tip.append(tooltip.get(line));}
+                var button=ButtonWidget.builder(Text.literal(""),ignored->{})
+                        .dimensions(x,y,150,20).tooltip(Tooltip.of(tip)).build();
+                addDrawableChild(button);
+                if(!option.variants().isEmpty())icons.put(button,itemStack(option.variants().get(0)));
+            }
+        }
+        int count=furnitureCategory<0?furniture.categories().size():furniture.categories().get(furnitureCategory).options().size();
+        int pageSize=furnitureCategory<0?4:3;
+        if(count>pageSize){
+            var prev=ButtonWidget.builder(Text.literal("<"),ignored->{furnitureOffset=Math.max(0,furnitureOffset-pageSize);clearChildren();init();})
+                    .dimensions(x,top+176,22,13).build();prev.active=furnitureOffset>0;addDrawableChild(prev);
+            var next=ButtonWidget.builder(Text.literal(">"),ignored->{furnitureOffset+=pageSize;clearChildren();init();})
+                    .dimensions(x+128,top+176,22,13).build();next.active=furnitureOffset+pageSize<count;addDrawableChild(next);
+        }
+    }
+
+    private void drawFurniture(DrawContext context,int left,int top) {
+        int x=left+192;
+        if(furniture==null){context.drawTextWithShadow(textRenderer,Text.literal("Loading furniture..."),x,top+82,0xAAAAAA);return;}
+        if(furnitureCategory<0){
+            String score=furniture.inspected()?String.valueOf(furniture.total()):"?";
+            context.drawTextWithShadow(textRenderer,Text.literal("Score "+score+" / "+furniture.thresholds().get(furnitureTier-1)),x,top+96,0xFFE080);
+        }else{
+            var cat=furniture.categories().get(furnitureCategory);
+            context.drawTextWithShadow(textRenderer,Text.literal(titleCase(cat.id())),x+55,top+98,0xFFE080);
         }
     }
 
@@ -419,8 +524,17 @@ public class TownBlueprintScreen extends Screen {
         if (view.founding()) drawFounding(context, left, top);
         else drawEstablished(context, left, top);
         super.render(context, mouseX, mouseY, delta);
-        if (page.equals("buildings") && showBuildingCatalog) {
-            icons.forEach((button, stack) -> context.drawItem(stack, button.getX() + 4, button.getY() + 4));
+        if (page.equals("buildings") && (showBuildingCatalog || furnitureTab)) {
+            icons.forEach((button, stack) -> context.drawItem(stack, button.getX() + 3, button.getY() + 2));
+        }
+        if(page.equals("buildings")&&furnitureTab&&furniture!=null&&furnitureCategory>=0){
+            var options=furniture.categories().get(furnitureCategory).options();
+            for(int i=furnitureOffset;i<Math.min(options.size(),furnitureOffset+3);i++){
+                var o=options.get(i);int x=left+212,y=top+114+(i-furnitureOffset)*21;
+                String label=textRenderer.trimToWidth(o.name()+" T"+o.quality(),124);
+                context.drawTextWithShadow(textRenderer,Text.literal(label),x,y,0xFFFFFF);
+                context.drawTextWithShadow(textRenderer,Text.literal("+"+o.points()+" · max "+o.max()+(furniture.inspected()?" · "+o.contributes()+" pts":"")),x,y+9,0xCCCCCC);
+            }
         }
         drawRequirementTooltip(context, mouseX, mouseY);
     }
@@ -444,7 +558,8 @@ public class TownBlueprintScreen extends Screen {
             case "town" -> drawTown(context, left, top);
             case "residents" -> drawResidents(context, left, top);
             case "buildings" -> {
-                if (showBuildingCatalog) drawCatalog(context, left, top);
+                if (furnitureTab) drawFurniture(context,left,top);
+                else if (showBuildingCatalog) drawCatalog(context, left, top);
                 else drawBuildings(context, left, top);
             }
             case "requests" -> drawRequests(context, left, top);
@@ -521,7 +636,7 @@ public class TownBlueprintScreen extends Screen {
         }
         TownBlueprintView.BuildingEntry building = selectedRegisteredBuilding;
         int x = left + 188;
-        int y = top + 56;
+        int y = top + 78;
         context.drawTextWithShadow(textRenderer, Text.literal(building.name()), x, y, 0xFFE080);
         context.drawTextWithShadow(textRenderer, Text.literal("Tier " + building.tier() + "  ·  " + titleCase(building.status())), x, y + 15, 0xFFFFFF);
         context.drawTextWithShadow(textRenderer, Text.literal(outputLine(building)), x, y + 30, 0x80D080);
@@ -695,7 +810,7 @@ public class TownBlueprintScreen extends Screen {
     }
 
     private void drawRequirementTooltip(DrawContext context, int mouseX, int mouseY) {
-        if (!page.equals("buildings") || !showBuildingCatalog || view.founding() || selectedBuilding == null || selectedBuilding.legacy()) return;
+        if (furnitureTab || !page.equals("buildings") || !showBuildingCatalog || view.founding() || selectedBuilding == null || selectedBuilding.legacy()) return;
         int left = panelLeft();
         int top = panelTop();
         drawRequirementTooltip(context, mouseX, mouseY, left + 192, top + 154, 150, 14, selectedBuilding, true);

@@ -84,6 +84,10 @@ public class TownSavedData extends PersistentState {
     private int foodCapacity = 0;
     private final Map<Long, RegisteredTownBuilding> registeredBuildings = new LinkedHashMap<>();
     private final Map<UUID, List<BlockPos>> buildingFootprints = new HashMap<>();
+    // Transient inspection cache: populated by loaded daily/explicit inspections.
+    private final Map<UUID,Integer> furnitureScores = new HashMap<>();
+    public int getFurnitureScore(UUID id) { return furnitureScores.getOrDefault(id,0); }
+    public void cacheFurnitureScore(UUID id,int score) { furnitureScores.put(id,Math.max(0,Math.min(128,score))); }
     private final Set<String> researchUnlocks = new HashSet<>();
     private final Set<String> claimedDecrees = new HashSet<>();
     private final Set<UUID> residents = new HashSet<>();
@@ -892,6 +896,7 @@ public class TownSavedData extends PersistentState {
         specialistCount = 0;
         registeredBuildings.clear();
         buildingFootprints.clear();
+        furnitureScores.clear();
         researchUnlocks.clear();
         claimedDecrees.clear();
         residents.clear();
@@ -987,6 +992,7 @@ public class TownSavedData extends PersistentState {
         RegisteredTownBuilding removed = registeredBuildings.remove(pos.asLong());
         if (removed == null) return false;
         buildingFootprints.remove(removed.id());
+        furnitureScores.remove(removed.id());
         specialistHomes.values().removeIf(home -> removed.id().equals(home.buildingId()));
         markDirty();
         return true;

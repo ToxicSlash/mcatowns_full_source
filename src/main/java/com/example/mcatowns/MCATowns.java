@@ -36,6 +36,7 @@ public class MCATowns implements ModInitializer {
         BlueprintTownCreationHandler.register();
         VillagerTownInteractionHandler.register();
         TownBlockEvents.register();
+        com.example.mcatowns.town.TownFurniture.registerReload();
 
         LOGGER.info("MCA Towns initialized");
     }

@@ -40,6 +40,11 @@ public final class ClientModNetworking {
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.OPEN_TOWN_BLUEPRINT_COMPACT, (client, handler, buf, sender) ->
                 receiveBlueprint(client, buf, true));
 
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.OPEN_FURNITURE,(client,handler,buf,sender)->{
+            com.example.mcatowns.network.FurnitureView view;
+            try {view=com.example.mcatowns.network.FurnitureView.read(buf);}catch(RuntimeException ex){return;}
+            client.execute(()->{if(client.currentScreen instanceof TownBlueprintScreen screen)screen.acceptFurniture(view);});
+        });
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.OPEN_TOWN_MANAGER, (client, handler, buf, sender) -> {
             TownManagerView view;
             try {

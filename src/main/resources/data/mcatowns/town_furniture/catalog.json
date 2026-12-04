@@ -1,0 +1,669 @@
+{
+  "entries": [
+    {
+      "id": "fancy_bed",
+      "category": "bedding",
+      "family": "bed",
+      "quality": 2,
+      "points": 2,
+      "max": 1,
+      "name": "Fancy bed",
+      "selectors": [
+        "handcrafted:.*(?:fancy|ornate).*bed.*",
+        "furniture:.*(?:fancy|luxury).*bed.*"
+      ]
+    },
+    {
+      "id": "bed",
+      "category": "bedding",
+      "family": "bed",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Basic bed",
+      "selectors": [
+        "minecraft:.*_bed",
+        "handcrafted:.*bed.*",
+        "furniture:.*bed.*"
+      ]
+    },
+    {
+      "id": "sofa",
+      "category": "seating",
+      "family": "seat",
+      "quality": 2,
+      "points": 2,
+      "max": 1,
+      "name": "Sofa / couch",
+      "selectors": [
+        "(?:handcrafted|furniture|immersive_furniture):.*(?:sofa|couch|armchair).*"
+      ]
+    },
+    {
+      "id": "chair",
+      "category": "seating",
+      "family": "seat",
+      "quality": 1,
+      "points": 1,
+      "max": 2,
+      "name": "Chair / bench",
+      "selectors": [
+        "(?:handcrafted|furniture|immersive_furniture|candlelight):.*(?:chair|bench|stool).*"
+      ]
+    },
+    {
+      "id": "desk",
+      "category": "surfaces",
+      "family": "surface",
+      "quality": 2,
+      "points": 2,
+      "max": 1,
+      "name": "Writing desk",
+      "selectors": [
+        "(?:handcrafted|furniture|immersive_furniture):.*(?:desk|writing_table).*"
+      ]
+    },
+    {
+      "id": "table",
+      "category": "surfaces",
+      "family": "surface",
+      "quality": 1,
+      "points": 1,
+      "max": 2,
+      "name": "Table / counter",
+      "selectors": [
+        "(?:handcrafted|furniture|immersive_furniture|candlelight):.*(?:table|counter).*"
+      ]
+    },
+    {
+      "id": "wardrobe",
+      "category": "storage",
+      "family": "storage",
+      "quality": 2,
+      "points": 2,
+      "max": 1,
+      "name": "Wardrobe",
+      "selectors": [
+        "(?:handcrafted|furniture|immersive_furniture):.*(?:wardrobe|closet).*"
+      ]
+    },
+    {
+      "id": "cabinet",
+      "category": "storage",
+      "family": "storage",
+      "quality": 1,
+      "points": 1,
+      "max": 2,
+      "name": "Cabinet / chest",
+      "selectors": [
+        "minecraft:(?:chest|trapped_chest|barrel)",
+        "(?:handcrafted|furniture|immersive_furniture|dustydecorations):.*(?:cabinet|cupboard|drawer|chest|barrel).*"
+      ]
+    },
+    {
+      "id": "shelves",
+      "category": "storage",
+      "family": "shelf",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Shelves",
+      "selectors": [
+        "(?:handcrafted|furniture|immersive_furniture):.*(?:shelf|shelves).*"
+      ]
+    },
+    {
+      "id": "crates",
+      "category": "storage",
+      "family": "crate",
+      "quality": 1,
+      "points": 1,
+      "max": 2,
+      "name": "Crates",
+      "selectors": [
+        "(?:pebbles-crates|dustydecorations):.*crate.*"
+      ]
+    },
+    {
+      "id": "lighting",
+      "category": "lighting",
+      "family": "light",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Lamps and lanterns",
+      "selectors": [
+        "minecraft:(?:torch|wall_torch|lantern|soul_lantern|.*candle)",
+        "mcwlights:.*(?:lamp|lantern|torch|light).*",
+        "(?:handcrafted|furniture|candlelight|supplementaries):.*(?:lantern|lamp|candle).*"
+      ]
+    },
+    {
+      "id": "rug",
+      "category": "textiles",
+      "family": "rug",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Rug / carpet",
+      "selectors": [
+        "minecraft:.*_carpet",
+        "(?:handcrafted|furniture|immersive_furniture):.*(?:rug|carpet).*"
+      ]
+    },
+    {
+      "id": "curtains",
+      "category": "textiles",
+      "family": "curtain",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Curtains",
+      "selectors": [
+        "(?:handcrafted|furniture|immersive_furniture):.*curtain.*"
+      ]
+    },
+    {
+      "id": "heater",
+      "category": "warmth",
+      "family": "heat",
+      "quality": 2,
+      "points": 2,
+      "max": 1,
+      "name": "Heater / fireplace",
+      "selectors": [
+        "heater:.*heater.*",
+        "(?:handcrafted|furniture|immersive_furniture):.*fireplace.*"
+      ]
+    },
+    {
+      "id": "campfire",
+      "category": "warmth",
+      "family": "heat",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Campfire",
+      "selectors": [
+        "minecraft:(?:campfire|soul_campfire)"
+      ]
+    },
+    {
+      "id": "plants",
+      "category": "greenery",
+      "family": "plants",
+      "quality": 1,
+      "points": 1,
+      "max": 2,
+      "name": "Plants and flowers",
+      "selectors": [
+        "minecraft:(?:potted_.*|flower_pot|dandelion|poppy|blue_orchid|allium|azure_bluet|.*_tulip|oxeye_daisy|cornflower|lily_of_the_valley)",
+        "(?:handcrafted|furniture|botanypots):.*(?:planter|botany_pot).*"
+      ]
+    },
+    {
+      "id": "art",
+      "category": "art",
+      "family": "art",
+      "quality": 1,
+      "points": 1,
+      "max": 2,
+      "name": "Decorative art",
+      "selectors": [
+        "(?:handcrafted|furniture|dustydecorations|supplementaries):.*(?:statue|ornament|globe|pedestal|trophy|hourglass).*"
+      ]
+    },
+    {
+      "id": "recreation",
+      "category": "recreation",
+      "family": "game",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Games",
+      "selectors": [
+        "table_top_craft:.*(?:chess|checkers|board).*"
+      ]
+    },
+    {
+      "id": "music",
+      "category": "recreation",
+      "family": "music",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Music",
+      "selectors": [
+        "minecraft:(?:jukebox|note_block)",
+        "chimes:.*chime.*"
+      ]
+    },
+    {
+      "id": "craft",
+      "category": "crafting",
+      "family": "craft",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Crafting table",
+      "selectors": [
+        "minecraft:crafting_table"
+      ]
+    },
+    {
+      "id": "smithing",
+      "category": "metalworking",
+      "family": "smithing",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Smithing table",
+      "selectors": [
+        "minecraft:smithing_table"
+      ]
+    },
+    {
+      "id": "anvil",
+      "category": "metalworking",
+      "family": "anvil",
+      "quality": 2,
+      "points": 2,
+      "max": 1,
+      "name": "Anvil",
+      "selectors": [
+        "minecraft:(?:anvil|chipped_anvil|damaged_anvil)"
+      ]
+    },
+    {
+      "id": "grindstone",
+      "category": "sharpening",
+      "family": "grindstone",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Grindstone",
+      "selectors": [
+        "minecraft:grindstone"
+      ]
+    },
+    {
+      "id": "blast",
+      "category": "heating",
+      "family": "furnace",
+      "quality": 2,
+      "points": 2,
+      "max": 1,
+      "name": "Blast furnace",
+      "selectors": [
+        "minecraft:blast_furnace"
+      ]
+    },
+    {
+      "id": "furnace",
+      "category": "heating",
+      "family": "furnace",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Furnace",
+      "selectors": [
+        "minecraft:furnace"
+      ]
+    },
+    {
+      "id": "tools",
+      "category": "equipment",
+      "family": "toolrack",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Tool racks",
+      "selectors": [
+        "(?:handcrafted|convenientdecor|dustydecorations|farmersdelight):.*(?:tool_rack|toolrack|pitchfork|shovel|_rack).*"
+      ]
+    },
+    {
+      "id": "metal",
+      "category": "materials",
+      "family": "metalstock",
+      "quality": 1,
+      "points": 1,
+      "max": 2,
+      "name": "Metal stockpile",
+      "selectors": [
+        "minecraft:(?:iron_block|copper_block|raw_iron_block)"
+      ]
+    },
+    {
+      "id": "books",
+      "category": "books",
+      "family": "books",
+      "quality": 1,
+      "points": 1,
+      "max": 2,
+      "name": "Bookshelf",
+      "selectors": [
+        "minecraft:(?:bookshelf|chiseled_bookshelf)",
+        "(?:handcrafted|furniture):.*bookshelf.*"
+      ]
+    },
+    {
+      "id": "lectern",
+      "category": "research",
+      "family": "lectern",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Lectern",
+      "selectors": [
+        "minecraft:lectern"
+      ]
+    },
+    {
+      "id": "cartography",
+      "category": "research",
+      "family": "cartography",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Cartography table",
+      "selectors": [
+        "minecraft:cartography_table"
+      ]
+    },
+    {
+      "id": "display",
+      "category": "research",
+      "family": "display",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Artifact displays",
+      "selectors": [
+        "betterarcheology:.*(?:display|research|table|brush).*"
+      ]
+    },
+    {
+      "id": "training",
+      "category": "training",
+      "family": "target",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Training target",
+      "selectors": [
+        "minecraft:target"
+      ]
+    },
+    {
+      "id": "composter",
+      "category": "cultivation",
+      "family": "composter",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Composter",
+      "selectors": [
+        "minecraft:composter"
+      ]
+    },
+    {
+      "id": "scarecrow",
+      "category": "cultivation",
+      "family": "scarecrow",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Scarecrow",
+      "selectors": [
+        "(?:farm_and_charm|convenientdecor):.*scarecrow.*"
+      ]
+    },
+    {
+      "id": "irrigation",
+      "category": "cultivation",
+      "family": "irrigation",
+      "quality": 2,
+      "points": 2,
+      "max": 1,
+      "name": "Irrigation equipment",
+      "selectors": [
+        "(?:farm_and_charm|convenientdecor|adadv_cozy_addons):.*(?:sprinkler|irrigation).*"
+      ]
+    },
+    {
+      "id": "hay",
+      "category": "materials",
+      "family": "hay",
+      "quality": 1,
+      "points": 1,
+      "max": 2,
+      "name": "Hay storage",
+      "selectors": [
+        "minecraft:hay_block"
+      ]
+    },
+    {
+      "id": "cooking",
+      "category": "cooking",
+      "family": "cook",
+      "quality": 1,
+      "points": 1,
+      "max": 1,
+      "name": "Cooking facilities",
+      "selectors": [
+        "minecraft:smoker",
+        "(?:farmersdelight|farm_and_charm|candlelight):.*(?:cooking_pot|stove|roaster).*"
+      ]
+    }
+  ],
+  "profiles": {
+    "residence": {
+      "categories": {
+        "bedding": 2,
+        "surfaces": 2,
+        "seating": 2,
+        "storage": 2,
+        "lighting": 1,
+        "textiles": 2,
+        "warmth": 2,
+        "greenery": 2,
+        "art": 2,
+        "recreation": 2
+      },
+      "thresholds": [
+        0,
+        6,
+        9
+      ]
+    },
+    "blacksmith": {
+      "categories": {
+        "metalworking": 3,
+        "sharpening": 1,
+        "heating": 2,
+        "crafting": 1,
+        "equipment": 1,
+        "storage": 2,
+        "materials": 2,
+        "lighting": 1
+      },
+      "thresholds": [
+        0,
+        6,
+        9
+      ]
+    },
+    "scholar": {
+      "categories": {
+        "books": 2,
+        "research": 3,
+        "surfaces": 2,
+        "seating": 2,
+        "storage": 2,
+        "art": 2,
+        "lighting": 1
+      },
+      "thresholds": [
+        0,
+        6,
+        9
+      ]
+    },
+    "civic_office": {
+      "categories": {
+        "research": 2,
+        "books": 2,
+        "surfaces": 2,
+        "seating": 2,
+        "storage": 2,
+        "lighting": 1,
+        "art": 2
+      },
+      "thresholds": [
+        0,
+        6,
+        9
+      ]
+    },
+    "guard_post": {
+      "categories": {
+        "bedding": 2,
+        "training": 1,
+        "equipment": 1,
+        "storage": 2,
+        "materials": 2,
+        "lighting": 1,
+        "heating": 2
+      },
+      "thresholds": [
+        0,
+        6,
+        9
+      ]
+    },
+    "farm": {
+      "categories": {
+        "cultivation": 4,
+        "equipment": 1,
+        "materials": 2,
+        "storage": 2,
+        "lighting": 1
+      },
+      "thresholds": [
+        0,
+        6,
+        9
+      ]
+    },
+    "storehouse": {
+      "categories": {
+        "storage": 4,
+        "materials": 2,
+        "equipment": 1,
+        "lighting": 1,
+        "surfaces": 2
+      },
+      "thresholds": [
+        0,
+        6,
+        9
+      ]
+    },
+    "granary": {
+      "categories": {
+        "storage": 4,
+        "materials": 2,
+        "equipment": 1,
+        "lighting": 1,
+        "surfaces": 2
+      },
+      "thresholds": [
+        0,
+        6,
+        9
+      ]
+    },
+    "park": {
+      "categories": {
+        "seating": 2,
+        "lighting": 1,
+        "greenery": 2,
+        "art": 2,
+        "recreation": 2,
+        "warmth": 2,
+        "surfaces": 2
+      },
+      "thresholds": [
+        0,
+        6,
+        9
+      ]
+    },
+    "campfire": {
+      "categories": {
+        "seating": 2,
+        "lighting": 1,
+        "greenery": 2,
+        "art": 2,
+        "recreation": 2,
+        "warmth": 2,
+        "surfaces": 2
+      },
+      "thresholds": [
+        0,
+        6,
+        9
+      ]
+    },
+    "bounty_board": {
+      "categories": {
+        "seating": 2,
+        "lighting": 1,
+        "greenery": 2,
+        "art": 2,
+        "recreation": 2,
+        "warmth": 2,
+        "surfaces": 2
+      },
+      "thresholds": [
+        0,
+        6,
+        9
+      ]
+    },
+    "inn": {
+      "categories": {
+        "bedding": 2,
+        "seating": 2,
+        "surfaces": 2,
+        "cooking": 2,
+        "storage": 2,
+        "lighting": 1,
+        "textiles": 2,
+        "recreation": 2,
+        "warmth": 2
+      },
+      "thresholds": [
+        0,
+        6,
+        9
+      ]
+    },
+    "jeweler": {
+      "categories": {
+        "crafting": 1,
+        "metalworking": 3,
+        "surfaces": 2,
+        "storage": 2,
+        "materials": 2,
+        "lighting": 1
+      },
+      "thresholds": [
+        0,
+        6,
+        9
+      ]
+    }
+  }
+}

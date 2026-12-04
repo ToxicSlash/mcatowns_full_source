@@ -298,6 +298,31 @@ public final class TownBuildingService {
                         passed ? validated : target, definition, passed));
     }
 
+    /** Read-only catalogue/inspection request. The server chooses the actual target. */
+    public static com.example.mcatowns.network.FurnitureView furnitureView(ServerPlayerEntity player,String type,UUID buildingId) {
+        if (TownBuildingDefinition.get(type)==null || !isHoldingBlueprint(player)) return null;
+        var world=player.getServerWorld();
+        var town=TownManager.findExistingTown(world,player.getBlockPos(),64).orElse(null);
+        if(town==null || town.center().getSquaredDistance(player.getBlockPos())>64.0*64.0) return null;
+        var data=TownSavedData.get(world,town.townId());
+        var report=TownFurniture.preview(type);
+        if(buildingId.equals(new UUID(0,0))) {
+            var session=BlueprintSessionService.get(player);
+            if(type.equals(session.inspectionType()) && session.inspectionPassed()
+                    && validInspectionTarget(world,town,session.inspectionTarget())) {
+                var target=session.inspectionTarget();
+                var footprint="farm".equals(type)?FarmFieldScanner.scan(world,target).tiles():
+                        describeDetectedStructure(world,target).filter(DetectedStructure::enclosed).map(DetectedStructure::footprint).orElse(List.of());
+                report=TownFurniture.inspect(world,data,type,target,buildingId,footprint);
+            }
+        } else {
+            var building=data.getRegisteredBuildings().stream().filter(x->x.id().equals(buildingId)&&x.type().equals(type)).findFirst().orElse(null);
+            if(building==null) return null;
+            report=TownFurniture.inspectRegistered(world,data,building);
+        }
+        return com.example.mcatowns.network.FurnitureView.from(buildingId,type,report);
+    }
+
     public static void refreshDerivedValues(TownSavedData data) {
         refreshInfrastructureStatuses(data);
         TownWorkforceSystem.refresh(data);
@@ -405,14 +430,12 @@ public final class TownBuildingService {
                             min, max, field.valid() ? BuildingStatus.ACTIVE : BuildingStatus.NEEDS_INSPECTION,
                             building.output(), building.workers(), day, field.contributingCrops());
                 }
+                if (verified == null) verified = mapFootprint(world, data, updated);
+                var furnishing = TownFurniture.inspect(world, data, updated.type(), updated.anchor(), updated.id(), verified);
+                if (furnishing.inspected()) data.cacheFurnitureScore(updated.id(), furnishing.score().total());
                 int output = BuildingPerformance.calculateOutput(world, data, updated);
                 updated = updated.inspected(day, output, updated.cropState(), updated.tier());
-                if (data.replaceBuilding(updated) && buildingBoundsLoaded(world, updated)) {
-                    // Reuse the farm scan from the physical inspection, rather
-                    // than traversing the entire field a second time.
-                    if (verified == null) verified = mapFootprint(world, data, updated);
-                    if (!verified.isEmpty()) data.setBuildingFootprint(updated.id(), verified);
-                }
+                if (data.replaceBuilding(updated) && !verified.isEmpty()) data.setBuildingFootprint(updated.id(), verified);
             } catch (RuntimeException exception) {
                 com.example.mcatowns.MCATowns.LOGGER.warn("Could not inspect town building {} at {}",
                         building.id(), building.anchor(), exception);
@@ -907,7 +930,8 @@ public final class TownBuildingService {
     }
 
     private static boolean isInteriorFurnitureBlock(Block block) {
-        return block == Blocks.CRAFTING_TABLE
+        return TownFurniture.isFurniture(block)
+                || block == Blocks.CRAFTING_TABLE
                 || block == Blocks.CHEST
                 || block == Blocks.TRAPPED_CHEST
                 || block == Blocks.BARREL

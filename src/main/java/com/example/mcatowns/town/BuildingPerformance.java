@@ -1,9 +1,6 @@
 package com.example.mcatowns.town;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.Blocks;
 import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.BlockPos;
 
 import java.util.List;
 import java.util.Map;
@@ -12,7 +9,6 @@ import java.util.Collection;
 
 /** Shared, deliberately small output calculation used by every town production system. */
 public final class BuildingPerformance {
-    private static final int FURNITURE_RADIUS = 4;
     private static final int SYNERGY_RADIUS_SQUARED = 32 * 32;
     private static final Map<String, Set<String>> SYNERGIES = Map.ofEntries(
             Map.entry("farm", Set.of("granary", "storehouse")),
@@ -41,7 +37,7 @@ public final class BuildingPerformance {
         int requiredWorkers = definition.workersRequired();
         int staffingPercent = requiredWorkers == 0 ? 100
                 : Math.min(100, building.workers().size() * 100 / requiredWorkers);
-        int furnitureCount = countFurniture(world, building.anchor());
+        int furnitureCount = data.getFurnitureScore(building.id());
         int synergyCount = countSynergies(data.getRegisteredBuildings(), building);
         int tierBonus = Math.max(0, Math.min(2, building.tier() - 1)) * 5;
         int furnitureBonus = Math.min(10, Math.max(0, furnitureCount) * 2);
@@ -82,17 +78,6 @@ public final class BuildingPerformance {
         return count == 0 ? Math.max(0, Math.min(100, fallback)) : total / count;
     }
 
-    private static int countFurniture(ServerWorld world, BlockPos anchor) {
-        if (!world.isChunkLoaded(anchor)) return 0;
-        int count = 0;
-        for (BlockPos pos : BlockPos.iterate(anchor.add(-FURNITURE_RADIUS, -2, -FURNITURE_RADIUS),
-                anchor.add(FURNITURE_RADIUS, 3, FURNITURE_RADIUS))) {
-            if (!world.getWorldBorder().contains(pos) || !world.isChunkLoaded(pos)) continue;
-            if (FurnitureBlocks.SIMPLE.contains(world.getBlockState(pos).getBlock()) && ++count >= 5) break;
-        }
-        return count;
-    }
-
     private static int countSynergies(List<RegisteredTownBuilding> buildings, RegisteredTownBuilding target) {
         Set<String> accepted = SYNERGIES.getOrDefault(target.type(), Set.of());
         if (accepted.isEmpty()) return 0;
@@ -111,11 +96,4 @@ public final class BuildingPerformance {
                                   int furnitureBonus, int synergyBonus, int furnitureCount,
                                   int synergyCount) { }
 
-    /** Delays Minecraft registry access so the arithmetic can be unit-tested without bootstrapping a game. */
-    private static final class FurnitureBlocks {
-        private static final Set<Block> SIMPLE = Set.of(
-                Blocks.BARREL, Blocks.CHEST, Blocks.CRAFTING_TABLE, Blocks.FURNACE,
-                Blocks.LANTERN, Blocks.TORCH, Blocks.BOOKSHELF, Blocks.HAY_BLOCK,
-                Blocks.SMITHING_TABLE, Blocks.LECTERN, Blocks.BELL);
-    }
 }
