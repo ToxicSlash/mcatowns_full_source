@@ -306,6 +306,7 @@ public final class TownBuildingService {
         if(town==null || town.center().getSquaredDistance(player.getBlockPos())>64.0*64.0) return null;
         var data=TownSavedData.get(world,town.townId());
         var report=TownFurniture.preview(type);
+        BuildingUpgradeService.Quote quote=null;
         if(buildingId.equals(new UUID(0,0))) {
             var session=BlueprintSessionService.get(player);
             if(type.equals(session.inspectionType()) && session.inspectionPassed()
@@ -319,8 +320,9 @@ public final class TownBuildingService {
             var building=data.getRegisteredBuildings().stream().filter(x->x.id().equals(buildingId)&&x.type().equals(type)).findFirst().orElse(null);
             if(building==null) return null;
             report=TownFurniture.inspectRegistered(world,data,building);
+            if(BuildingUpgradeService.supported(type)) quote=BuildingUpgradeService.quote(player,data,building,report);
         }
-        return com.example.mcatowns.network.FurnitureView.from(buildingId,type,report);
+        return com.example.mcatowns.network.FurnitureView.from(buildingId,type,report,quote);
     }
 
     public static void refreshDerivedValues(TownSavedData data) {
@@ -430,8 +432,10 @@ public final class TownBuildingService {
                             min, max, field.valid() ? BuildingStatus.ACTIVE : BuildingStatus.NEEDS_INSPECTION,
                             building.output(), building.workers(), day, field.contributingCrops());
                 }
-                if (verified == null) verified = mapFootprint(world, data, updated);
+                if (verified == null) verified = "residence".equals(updated.type()) && data.purchasedTier(updated)>1
+                        ? residenceFootprint(world,updated.anchor()) : mapFootprint(world, data, updated);
                 var furnishing = TownFurniture.inspect(world, data, updated.type(), updated.anchor(), updated.id(), verified);
+                updated=BuildingUpgradeService.applyInspection(data,updated,furnishing,!verified.isEmpty());
                 if (furnishing.inspected()) data.cacheFurnitureScore(updated.id(), furnishing.score().total());
                 int output = BuildingPerformance.calculateOutput(world, data, updated);
                 updated = updated.inspected(day, output, updated.cropState(), updated.tier());
@@ -1294,7 +1298,7 @@ public final class TownBuildingService {
         return count;
     }
 
-    private static boolean isHoldingBlueprint(ServerPlayerEntity player) {
+    public static boolean isHoldingBlueprint(ServerPlayerEntity player) {
         return BLUEPRINT.equals(Registries.ITEM.getId(player.getMainHandStack().getItem()))
                 || BLUEPRINT.equals(Registries.ITEM.getId(player.getOffHandStack().getItem()));
     }

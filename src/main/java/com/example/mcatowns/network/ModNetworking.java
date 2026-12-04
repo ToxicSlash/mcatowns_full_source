@@ -64,6 +64,7 @@ public final class ModNetworking {
     public static final Identifier INSPECT_TOWN_BUILDING = id("inspect_town_building");
     public static final Identifier REQUEST_FURNITURE = id("request_furniture");
     public static final Identifier OPEN_FURNITURE = id("open_furniture");
+    public static final Identifier UPGRADE_BUILDING = id("upgrade_building");
     public static final Identifier STOREHOUSE_FOOD = id("storehouse_food");
     public static final Identifier ADVANCE_TOWN = id("advance_town");
     public static final Identifier SUBMIT_TOWN_REQUEST = id("submit_town_request");
@@ -196,6 +197,17 @@ public final class ModNetworking {
                 if(view==null || !ServerPlayNetworking.canSend(player,OPEN_FURNITURE)) return;
                 var packet=PacketByteBufs.create();view.write(packet);
                 ServerPlayNetworking.send(player,OPEN_FURNITURE,packet);
+            });
+        });
+        ServerPlayNetworking.registerGlobalReceiver(UPGRADE_BUILDING,(server,player,handler,buf,sender)->{
+            if(!acceptPacket(player))return;
+            String type; UUID building;int expected;
+            try{type=buf.readString(64);building=buf.readUuid();expected=buf.readVarInt();}catch(RuntimeException ex){return;}
+            server.execute(()->{
+                com.example.mcatowns.town.BuildingUpgradeService.buy(player,type,building,expected);
+                var view=TownBuildingService.furnitureView(player,type,building);
+                if(view==null||!ServerPlayNetworking.canSend(player,OPEN_FURNITURE))return;
+                var packet=PacketByteBufs.create();view.write(packet);ServerPlayNetworking.send(player,OPEN_FURNITURE,packet);
             });
         });
         registerPositionPacket(STOREHOUSE_FOOD, ModNetworking::canUseStorehouse, TownFoodSystem::contributeFromInventory);
@@ -400,6 +412,9 @@ public final class ModNetworking {
     public static void sendDetectTownBuilding() { sendEmptyPacket(DETECT_TOWN_BUILDING); }
     public static void sendInspectTownBuilding(String type) {
         sendClientPacket(INSPECT_TOWN_BUILDING, buf -> buf.writeString(type, 64));
+    }
+    public static void sendBuildingUpgrade(String type,UUID building,int purchased){
+        sendClientPacket(UPGRADE_BUILDING,buf->{buf.writeString(type,64);buf.writeUuid(building);buf.writeVarInt(purchased);});
     }
     public static void sendFurniture(String type,UUID building) {
         sendClientPacket(REQUEST_FURNITURE,buf->{buf.writeString(type,64);buf.writeUuid(building);});

@@ -10,7 +10,7 @@ import net.minecraft.world.PersistentState;
 import java.util.*;
 
 public class TownSavedData extends PersistentState {
-    private static final int DATA_VERSION = 7;
+    private static final int DATA_VERSION = 8;
     public static final int MAX_BUILDING_FOOTPRINT = 2048;
     private static final int MAX_SAVED_BUILDINGS = 256;
     private static final int MAX_SAVED_WORKERS_PER_BUILDING = 16;
@@ -86,6 +86,16 @@ public class TownSavedData extends PersistentState {
     private final Map<UUID, List<BlockPos>> buildingFootprints = new HashMap<>();
     // Last verified score survives restart/unload; refreshed on loaded inspections.
     private final Map<UUID,Integer> furnitureScores = new HashMap<>();
+    // Paid entitlement is separate from the building's active/effective tier.
+    private final Map<UUID,Integer> purchasedBuildingTiers = new HashMap<>();
+    public int purchasedTier(RegisteredTownBuilding building) {
+        return purchasedBuildingTiers.getOrDefault(building.id(),building.tier());
+    }
+    boolean recordPurchasedTier(RegisteredTownBuilding building,int tier) {
+        if(getBuildingAt(building.anchor())==null || !getBuildingAt(building.anchor()).id().equals(building.id())
+                || tier!=purchasedTier(building)+1 || tier>3)return false;
+        purchasedBuildingTiers.put(building.id(),tier);markDirty();return true;
+    }
     public int getFurnitureScore(UUID id) { return furnitureScores.getOrDefault(id,0); }
     public void cacheFurnitureScore(UUID id,int score) {
         int value=Math.max(0,Math.min(128,score));
@@ -225,6 +235,7 @@ public class TownSavedData extends PersistentState {
                 int cropState = building.getInt("CropState");
                 data.registeredBuildings.put(anchor.asLong(), new RegisteredTownBuilding(id, type, tier, anchor,
                         min, max, status, output, workers, inspected, cropState));
+                if(building.contains("PurchasedTier")) data.purchasedBuildingTiers.put(id,Math.max(tier,Math.min(3,building.getInt("PurchasedTier"))));
                 if(building.contains("FurnitureScore")) data.furnitureScores.put(id,Math.max(0,Math.min(128,building.getInt("FurnitureScore"))));
                 List<BlockPos> footprint = Arrays.stream(building.getLongArray("Footprint"))
                         .limit(MAX_BUILDING_FOOTPRINT).mapToObj(BlockPos::fromLong).toList();
@@ -295,6 +306,8 @@ public class TownSavedData extends PersistentState {
         data.lastFestivalDay = nbt.getLong("LastFestivalDay");
         return data;
     }
+
+    public NbtCompound snapshotNbt() { return writeNbt(new NbtCompound()); }
 
     @Override
     public NbtCompound writeNbt(NbtCompound nbt) {
@@ -373,6 +386,7 @@ public class TownSavedData extends PersistentState {
             building.putUuid("Id", registered.id());
             building.putString("Type", registered.type());
             building.putInt("Tier", registered.tier());
+            if(purchasedBuildingTiers.containsKey(registered.id())) building.putInt("PurchasedTier",purchasedTier(registered));
             if(getFurnitureScore(registered.id())>0) building.putInt("FurnitureScore",getFurnitureScore(registered.id()));
             building.putLong("MinPos", registered.minPos().asLong());
             building.putLong("MaxPos", registered.maxPos().asLong());
@@ -902,6 +916,7 @@ public class TownSavedData extends PersistentState {
         registeredBuildings.clear();
         buildingFootprints.clear();
         furnitureScores.clear();
+        purchasedBuildingTiers.clear();
         researchUnlocks.clear();
         claimedDecrees.clear();
         residents.clear();
@@ -998,6 +1013,7 @@ public class TownSavedData extends PersistentState {
         if (removed == null) return false;
         buildingFootprints.remove(removed.id());
         furnitureScores.remove(removed.id());
+        purchasedBuildingTiers.remove(removed.id());
         specialistHomes.values().removeIf(home -> removed.id().equals(home.buildingId()));
         markDirty();
         return true;

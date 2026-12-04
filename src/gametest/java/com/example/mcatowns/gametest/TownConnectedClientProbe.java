@@ -107,7 +107,14 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                 if (phase.equals("furniture_screen") && ticks>=45 && ticks%20==5
                         && !Files.exists(shared.resolve("ack-furniture_screen")) && client.currentScreen instanceof TownBlueprintScreen screen) {
                     switch(furnitureStep){
-                        case 0 -> { if(!click(screen,"Residence",false))return; furnitureStep++; }
+                        case 0 -> {
+                            var field=TownBlueprintScreen.class.getDeclaredField("selectedRegisteredBuilding");field.setAccessible(true);
+                            var selected=(com.example.mcatowns.network.TownBlueprintView.BuildingEntry)field.get(screen);
+                            if(selected==null||!selected.type().equals("residence")){
+                                if(!click(screen,"Residence",false))return;
+                            }
+                            furnitureStep++;
+                        }
                         case 1 -> { if(!click(screen,"Furniture",false))return; furnitureStep++; }
                         case 2 -> {
                             if(!click(screen,"Bedding",true))return;

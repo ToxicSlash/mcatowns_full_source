@@ -151,8 +151,8 @@ public final class TownFurniture {
 
     public static Report inspectRegistered(ServerWorld world,TownSavedData data,RegisteredTownBuilding building) {
         if(!TownBuildingService.buildingBoundsLoaded(world,building)) return preview(building.type());
-        var footprint=data.getBuildingFootprint(building.id());
-        if(footprint.isEmpty()&&!OUTDOOR.contains(building.type())) footprint=TownBuildingService.mapFootprint(world,data,building);
+        var footprint="residence".equals(building.type())
+                ? TownBuildingService.residenceFootprint(world,building.anchor()) : TownBuildingService.mapFootprint(world,data,building);
         return inspect(world,data,building.type(),building.anchor(),building.id(),footprint);
     }
 }

@@ -59,7 +59,7 @@ final class FurnitureFixture {
             var actualScore=TownFurniture.inspectRegistered(world,data,actual);
             check(actualScore.inspected() && actualScore.score().options().get("bed").count()==1,"Native bed halves not deduplicated");
             data.cacheFurnitureScore(actual.id(),actualScore.score().total());
-            var loaded=TownSavedData.fromNbt(data.writeNbt(new net.minecraft.nbt.NbtCompound()));
+            var loaded=TownSavedData.fromNbt(data.snapshotNbt());
             check(loaded.getFurnitureScore(actual.id())==actualScore.score().total(),"Furniture score lost on save");
             System.out.println("TOWN_CONNECTED_FURNITURE_RULES_OK");
         }finally{saved.forEach((pos,state)->world.setBlockState(pos,state,3));}

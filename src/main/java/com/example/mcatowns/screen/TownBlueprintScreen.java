@@ -394,6 +394,18 @@ public class TownBlueprintScreen extends Screen {
             addDrawableChild(ButtonWidget.builder(Text.literal("Retry"),ignored->openFurniture()).dimensions(x,top+102,150,18).build());
             return;
         }
+        if(!showBuildingCatalog && furniture.upgrade()!=null){
+            var q=furniture.upgrade();
+            if(q.target()<=3){
+                var button=ButtonWidget.builder(Text.literal("Upgrade to T"+q.target()),ignored->{
+                    ModNetworking.sendBuildingUpgrade(furnitureType,furnitureBuilding,q.purchased());
+                    furniture=null;clearChildren();init();
+                }).dimensions(x,top+190,150,18)
+                    .tooltip(Tooltip.of(Text.literal(q.tokens()+" Town Tokens, "+q.coins()+" currency, "+q.prosperity()
+                            +" Prosperity, "+q.rank()+ (q.reason().isEmpty()?"":"\n"+q.reason())))).build();
+                button.active=q.eligible();addDrawableChild(button);
+            }
+        }
         for(int i=1;i<=3;i++){
             final int tier=i;
             var button=ButtonWidget.builder(Text.literal("T"+i),ignored->{furnitureTier=tier;clearChildren();init();})
@@ -466,6 +478,8 @@ public class TownBlueprintScreen extends Screen {
         if(furnitureCategory<0){
             String score=furniture.inspected()?String.valueOf(furniture.total()):"?";
             context.drawTextWithShadow(textRenderer,Text.literal("Score "+score+" / "+furniture.thresholds().get(furnitureTier-1)),x,top+96,0xFFE080);
+            if(furniture.upgrade()!=null && furniture.upgrade().effective()<furniture.upgrade().purchased())
+                context.drawTextWithShadow(textRenderer,Text.literal("T"+furniture.upgrade().purchased()+" suspended"),x+68,top+96,0xE08080);
         }else{
             var cat=furniture.categories().get(furnitureCategory);
             String name=furnitureOption<0?titleCase(cat.id()):cat.options().get(furnitureOption).name();
