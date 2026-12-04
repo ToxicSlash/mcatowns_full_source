@@ -43,6 +43,7 @@ public class TownBlueprintScreen extends Screen {
     private boolean furnitureTab;
     private com.example.mcatowns.network.FurnitureView furniture;
     private int furnitureCategory=-1, furnitureOffset=0, furnitureTier=1;
+    private int furnitureOption=-1, variantOffset=0, categoryReturnOffset=0;
     private String furnitureType="";
     private java.util.UUID furnitureBuilding=new java.util.UUID(0,0);
     private boolean showSpecialists;
@@ -359,10 +360,11 @@ public class TownBlueprintScreen extends Screen {
 
     private void resetFurniture() {
         furnitureTab=false; furniture=null; furnitureCategory=-1; furnitureOffset=0; furnitureTier=1;
+        furnitureOption=-1;variantOffset=0;categoryReturnOffset=0;
     }
 
     private void openFurniture() {
-        furnitureTab=true; furnitureCategory=-1; furnitureOffset=0;
+        furnitureTab=true; furnitureCategory=-1; furnitureOffset=0; furnitureOption=-1;variantOffset=0;categoryReturnOffset=0;
         furnitureType=showBuildingCatalog?selectedBuilding.id():selectedRegisteredBuilding.type();
         furnitureBuilding=showBuildingCatalog?new java.util.UUID(0,0):selectedRegisteredBuilding.id();
         furnitureTier=showBuildingCatalog?1:Math.min(3,selectedRegisteredBuilding.tier()+1);
@@ -373,7 +375,7 @@ public class TownBlueprintScreen extends Screen {
 
     public void acceptFurniture(com.example.mcatowns.network.FurnitureView incoming) {
         if(!furnitureTab||!page.equals("buildings")||!incoming.type().equals(furnitureType)||!incoming.building().equals(furnitureBuilding))return;
-        furniture=incoming; furnitureCategory=-1; furnitureOffset=0;
+        furniture=incoming; furnitureCategory=-1; furnitureOffset=0; furnitureOption=-1;variantOffset=0;categoryReturnOffset=0;
         clearChildren();init();
     }
 
@@ -387,7 +389,11 @@ public class TownBlueprintScreen extends Screen {
         var tab=ButtonWidget.builder(Text.literal("Furniture"),ignored->openFurniture())
                 .dimensions(x+77,top+54,73,18).build();
         tab.active=!furnitureTab;addDrawableChild(tab);
-        if(!furnitureTab||furniture==null)return;
+        if(!furnitureTab)return;
+        if(furniture==null){
+            addDrawableChild(ButtonWidget.builder(Text.literal("Retry"),ignored->openFurniture()).dimensions(x,top+102,150,18).build());
+            return;
+        }
         for(int i=1;i<=3;i++){
             final int tier=i;
             var button=ButtonWidget.builder(Text.literal("T"+i),ignored->{furnitureTier=tier;clearChildren();init();})
@@ -398,15 +404,34 @@ public class TownBlueprintScreen extends Screen {
             for(int i=furnitureOffset;i<Math.min(furniture.categories().size(),furnitureOffset+4);i++){
                 final int index=i;var cat=furniture.categories().get(i);
                 var button=ButtonWidget.builder(Text.literal(titleCase(cat.id())+" "+(furniture.inspected()?cat.score():"?")+"/"+cat.cap()+" >"),
-                        ignored->{furnitureCategory=index;furnitureOffset=0;clearChildren();init();})
+                        ignored->{categoryReturnOffset=furnitureOffset;furnitureCategory=index;furnitureOffset=0;clearChildren();init();})
                         .dimensions(x,top+108+(i-furnitureOffset)*17,150,16).build();
                 addDrawableChild(button);
             }
         } else {
             var cat=furniture.categories().get(furnitureCategory);
-            addDrawableChild(ButtonWidget.builder(Text.literal("< Back"),ignored->{furnitureCategory=-1;furnitureOffset=0;clearChildren();init();})
+            addDrawableChild(ButtonWidget.builder(Text.literal("< Back"),ignored->{if(furnitureOption>=0){furnitureOption=-1;variantOffset=0;}else{furnitureCategory=-1;furnitureOffset=categoryReturnOffset;}clearChildren();init();})
                     .dimensions(x,top+94,50,16).build());
+            if(furnitureOption>=0){
+                var option=cat.options().get(furnitureOption);
+                for(int i=variantOffset;i<Math.min(option.variants().size(),variantOffset+18);i++){
+                    int slot=i-variantOffset;
+                    var stack=itemStack(option.variants().get(i));
+                    var icon=ButtonWidget.builder(Text.empty(),ignored->{})
+                            .dimensions(x+(slot%6)*25,top+112+(slot/6)*21,23,20)
+                            .tooltip(Tooltip.of(stack.getName())).build();
+                    addDrawableChild(icon);icons.put(icon,stack);
+                }
+                if(option.variants().size()>18){
+                    var prev=ButtonWidget.builder(Text.literal("<"),ignored->{variantOffset=Math.max(0,variantOffset-18);clearChildren();init();}).dimensions(x,top+176,22,13).build();
+                    prev.active=variantOffset>0;addDrawableChild(prev);
+                    var next=ButtonWidget.builder(Text.literal(">"),ignored->{variantOffset+=18;clearChildren();init();}).dimensions(x+128,top+176,22,13).build();
+                    next.active=variantOffset+18<option.variants().size();addDrawableChild(next);
+                }
+                return;
+            }
             for(int i=furnitureOffset;i<Math.min(cat.options().size(),furnitureOffset+3);i++){
+                final int index=i;
                 var option=cat.options().get(i);
                 int y=top+112+(i-furnitureOffset)*21;
                 var tooltip=new ArrayList<Text>();
@@ -419,7 +444,7 @@ public class TownBlueprintScreen extends Screen {
                 if(option.variants().size()>8)tooltip.add(Text.literal("More colour/material variants share this cap."));
                 var tip=Text.empty();
                 for(int line=0;line<tooltip.size();line++){if(line>0)tip.append("\n");tip.append(tooltip.get(line));}
-                var button=ButtonWidget.builder(Text.literal(""),ignored->{})
+                var button=ButtonWidget.builder(Text.literal(""),ignored->{furnitureOption=index;variantOffset=0;clearChildren();init();})
                         .dimensions(x,y,150,20).tooltip(Tooltip.of(tip)).build();
                 addDrawableChild(button);
                 if(!option.variants().isEmpty())icons.put(button,itemStack(option.variants().get(0)));
@@ -443,7 +468,8 @@ public class TownBlueprintScreen extends Screen {
             context.drawTextWithShadow(textRenderer,Text.literal("Score "+score+" / "+furniture.thresholds().get(furnitureTier-1)),x,top+96,0xFFE080);
         }else{
             var cat=furniture.categories().get(furnitureCategory);
-            context.drawTextWithShadow(textRenderer,Text.literal(titleCase(cat.id())),x+55,top+98,0xFFE080);
+            String name=furnitureOption<0?titleCase(cat.id()):cat.options().get(furnitureOption).name();
+            context.drawTextWithShadow(textRenderer,Text.literal(textRenderer.trimToWidth(name,94)),x+55,top+98,0xFFE080);
         }
     }
 
@@ -527,7 +553,7 @@ public class TownBlueprintScreen extends Screen {
         if (page.equals("buildings") && (showBuildingCatalog || furnitureTab)) {
             icons.forEach((button, stack) -> context.drawItem(stack, button.getX() + 3, button.getY() + 2));
         }
-        if(page.equals("buildings")&&furnitureTab&&furniture!=null&&furnitureCategory>=0){
+        if(page.equals("buildings")&&furnitureTab&&furniture!=null&&furnitureCategory>=0&&furnitureOption<0){
             var options=furniture.categories().get(furnitureCategory).options();
             for(int i=furnitureOffset;i<Math.min(options.size(),furnitureOffset+3);i++){
                 var o=options.get(i);int x=left+212,y=top+114+(i-furnitureOffset)*21;
@@ -611,7 +637,7 @@ public class TownBlueprintScreen extends Screen {
         context.drawTextWithShadow(textRenderer, Text.literal(selectedBuilding.unlocked() ? "Unlocked" : "Locked"), x, y + 62,
                 selectedBuilding.unlocked() ? 0x80D080 : 0xE08080);
         context.drawTextWithShadow(textRenderer, Text.literal("Cost Requirements"), x, y + 74, requirementColor(selectedBuilding, true));
-        context.drawTextWithShadow(textRenderer, Text.literal("Furniture Requirements"), x, y + 90, requirementColor(selectedBuilding, false));
+        context.drawTextWithShadow(textRenderer, Text.literal("Physical Requirements"), x, y + 90, requirementColor(selectedBuilding, false));
     }
 
     private void drawResidents(DrawContext context, int left, int top) {

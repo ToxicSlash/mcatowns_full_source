@@ -15,6 +15,15 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
     private int ticks;
     private boolean sent;
     private boolean done;
+    private int furnitureStep;
+    private static boolean click(TownBlueprintScreen screen,String label,boolean prefix){
+        for(var child:screen.children()) if(child instanceof net.minecraft.client.gui.widget.ButtonWidget b && b.active && b.visible
+                && (prefix?b.getMessage().getString().startsWith(label):b.getMessage().getString().equals(label))){
+            if(label.isEmpty() && b.getWidth()!=150)continue;
+            return screen.mouseClicked(b.getX()+b.getWidth()/2.0,b.getY()+b.getHeight()/2.0,0);
+        }
+        return false;
+    }
 
     @Override public void onInitializeClient() {
         String path = System.getProperty("town.test.connected");
@@ -44,6 +53,10 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                         case "residence_inspect", "duplicate_home_inspect" -> ModNetworking.sendInspectTownBuilding("residence");
                         case "residence_register", "duplicate_home_register" -> ModNetworking.sendRegisterTownBuilding("residence");
                         case "map", "visitor_map" -> ModNetworking.sendOpenTownBlueprint();
+                        case "furniture_screen" -> {
+                            McaBlueprintScreenBridge.openNextOn("buildings");
+                            ModNetworking.sendOpenTownBlueprint();
+                        }
                         case "visitor_found" -> ModNetworking.sendFoundTown();
                         case "visitor_rename" -> ModNetworking.sendRenameTown(McaBlueprintScreenBridge.getView().anchorPos(), "UnauthorizedName");
                         case "visitor_tax" -> ModNetworking.sendBlueprintTaxRate(McaBlueprintScreenBridge.getView().anchorPos(),
@@ -88,8 +101,44 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                     }
                     sent = true;
                     System.out.println("TOWN_CONNECTED_PACKET " + phase);
-                    if (!phase.equals("map") && !phase.equals("visitor_map")) Files.writeString(shared.resolve("ack-" + phase), "sent");
+                    if (!phase.equals("map") && !phase.equals("visitor_map") && !phase.equals("furniture_screen")) Files.writeString(shared.resolve("ack-" + phase), "sent");
                     return;
+                }
+                if (phase.equals("furniture_screen") && ticks>=45 && ticks%20==5
+                        && !Files.exists(shared.resolve("ack-furniture_screen")) && client.currentScreen instanceof TownBlueprintScreen screen) {
+                    switch(furnitureStep){
+                        case 0 -> { if(!click(screen,"Residence",false))return; furnitureStep++; }
+                        case 1 -> { if(!click(screen,"Furniture",false))return; furnitureStep++; }
+                        case 2 -> {
+                            if(!click(screen,"Bedding",true))return;
+                            furnitureStep++;
+                        }
+                        case 3 -> {
+                            var field=TownBlueprintScreen.class.getDeclaredField("furniture");
+                            field.setAccessible(true);
+                            var view=(com.example.mcatowns.network.FurnitureView)field.get(screen);
+                            if(view==null || !view.inspected() || !view.type().equals("residence")
+                                    || view.categories().stream().noneMatch(c->c.id().equals("bedding") && c.score()>=1))
+                                throw new IllegalStateException("Missing actual inspected bed contribution");
+                            if(!click(screen,"",false))return;
+                            furnitureStep++;
+                        }
+                        case 4 -> {
+                            var field=TownBlueprintScreen.class.getDeclaredField("furnitureOption");field.setAccessible(true);
+                            if(field.getInt(screen)<0)throw new IllegalStateException("Variant page not opened");
+                            try(NativeImage image=ScreenshotRecorder.takeScreenshot(client.getFramebuffer())){
+                                image.writeTo(shared.resolve("town-connected-furniture.png"));
+                            }
+                            if(!click(screen,"< Back",false))return;
+                            furnitureStep++;
+                        }
+                        case 5 -> { if(!click(screen,"< Back",false))return; furnitureStep++; }
+                        case 6 -> {
+                            if(!click(screen,"Overview",false))return;
+                            Files.writeString(shared.resolve("ack-furniture_screen"),"verified");
+                            System.out.println("TOWN_CONNECTED_FURNITURE_CLIENT_OK");furnitureStep++;
+                        }
+                    }
                 }
                 if (phase.equals("visitor_map") && ticks >= 60 && !Files.exists(shared.resolve("ack-visitor_map"))
                         && client.currentScreen instanceof TownBlueprintScreen) {

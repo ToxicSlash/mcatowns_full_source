@@ -8,6 +8,7 @@ manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
 jars = {p.name: p for p in (root / "jars").glob("*.jar")}
 assert set(jars) == set(manifest["jars"]), "Fixture file set differs"
 assert "mca" in manifest["roots"], "MCA absent"
+assert {"handcrafted", "furniture", "immersive_furniture"} <= set(manifest["roots"]), "Furniture providers absent"
 assert "bountiful" in manifest["roots"], "Bountiful bounty provider absent"
 assert any(v["id"] == "bountiful" for v in manifest["jars"].values()), "Native bounty provider JAR absent"
 assert "modernfix" in manifest["roots"], "Required supported ModernFix baseline absent"

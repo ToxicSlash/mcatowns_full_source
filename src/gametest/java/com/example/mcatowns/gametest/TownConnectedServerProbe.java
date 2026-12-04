@@ -252,6 +252,9 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     recruitmentPhase(player, data);
                 } else if (phase.startsWith("research_")) {
                     researchPhase(player, data);
+                } else if (phase.equals("furniture_screen")) {
+                    System.out.println("TOWN_CONNECTED_FURNITURE_SCREEN_OK");
+                    advance("owner_complete");
                 }
             } catch (Exception e) {
                 throw new IllegalStateException("Connected Towns probe failed at " + phase, e);
@@ -566,7 +569,8 @@ public final class TownConnectedServerProbe implements ModInitializer {
                         && data.unregisterBuilding(researchStorehouse.anchor()), "Remove temporary workplaces before visitor map");
                 TownBuildingService.refreshDerivedValues(data);
                 System.out.println("TOWN_CONNECTED_RESEARCH_OWNER_OK");
-                advance("owner_complete");
+                FurnitureFixture.verify(player,data,BASE.add(0,4,4));
+                advance("furniture_screen");
             }
             default -> throw new IllegalStateException("Unexpected research phase " + phase);
         }

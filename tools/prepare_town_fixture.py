@@ -14,6 +14,8 @@ OUT = ROOT / "build" / "town-desktop-inputs"
 BUILTINS = {"minecraft", "java", "fabricloader"}
 OPTIONAL = {"farmersdelight", "farm_and_charm", "bountifulfares", "bountiful", "immersive_weathering", "numismatics", "unloadedactivity", "guardvillagers"}
 
+FURNITURE = {"handcrafted", "furniture", "immersive_furniture"}
+
 def sha(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
@@ -155,7 +157,7 @@ def main():
     records.append((modernfix, metadata(modernfix)))
     records = [(p, m) for p, m in records if m and m.get("environment") != "client"
                and m.get("id") not in {"automodpack", "mcatowns"}]
-    roots = {"mca", "fabric-api", "modernfix"} | {m["id"] for _, m in records if m["id"] in OPTIONAL}
+    roots = {"mca", "fabric-api", "modernfix"} | {m["id"] for _, m in records if m["id"] in OPTIONAL | FURNITURE}
     for required in ("unloadedactivity", "guardvillagers"):
         if required not in roots:
             raise RuntimeError("Installed " + required + " is required for the compatibility fixture")
@@ -163,7 +165,9 @@ def main():
     # Numismatics and Bountiful provider closure from the installed pack.
     if "bountiful" not in roots:
         raise RuntimeError("Installed Bountiful (not Bountiful Fares) is required for the bounty redemption fixture")
-    baseline = resolve_closure(records, roots - {"numismatics", "bountiful"})
+    if FURNITURE - roots:
+        raise RuntimeError("Missing installed furniture providers: " + ", ".join(sorted(FURNITURE - roots)))
+    baseline = resolve_closure(records, roots - {"numismatics", "bountiful"} - FURNITURE)
     chosen = resolve_closure(records, roots)
     if OUT.exists():
         shutil.rmtree(OUT)
@@ -173,6 +177,10 @@ def main():
         target = OUT / "jars" / name
         shutil.copy2(src, target)
         manifest["jars"][name] = {"sha256": sha(target), "id": metadata(target)["id"], "version": metadata(target)["version"]}
+        if metadata(target)["id"] in FURNITURE:
+            with zipfile.ZipFile(target) as z:
+                prefix = "assets/" + metadata(target)["id"] + "/blockstates/"
+                print("TOWN_FURNITURE_ARCHIVE", metadata(target)["id"], json.dumps(sorted(n[len(prefix):-5] for n in z.namelist() if n.startswith(prefix) and n.endswith(".json"))))
     (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(json.dumps(manifest, indent=2))
     print("TOWN_DESKTOP_INPUTS_READY")

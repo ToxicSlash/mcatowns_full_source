@@ -84,10 +84,13 @@ public class TownSavedData extends PersistentState {
     private int foodCapacity = 0;
     private final Map<Long, RegisteredTownBuilding> registeredBuildings = new LinkedHashMap<>();
     private final Map<UUID, List<BlockPos>> buildingFootprints = new HashMap<>();
-    // Transient inspection cache: populated by loaded daily/explicit inspections.
+    // Last verified score survives restart/unload; refreshed on loaded inspections.
     private final Map<UUID,Integer> furnitureScores = new HashMap<>();
     public int getFurnitureScore(UUID id) { return furnitureScores.getOrDefault(id,0); }
-    public void cacheFurnitureScore(UUID id,int score) { furnitureScores.put(id,Math.max(0,Math.min(128,score))); }
+    public void cacheFurnitureScore(UUID id,int score) {
+        int value=Math.max(0,Math.min(128,score));
+        if(getFurnitureScore(id)!=value){furnitureScores.put(id,value);markDirty();}
+    }
     private final Set<String> researchUnlocks = new HashSet<>();
     private final Set<String> claimedDecrees = new HashSet<>();
     private final Set<UUID> residents = new HashSet<>();
@@ -222,6 +225,7 @@ public class TownSavedData extends PersistentState {
                 int cropState = building.getInt("CropState");
                 data.registeredBuildings.put(anchor.asLong(), new RegisteredTownBuilding(id, type, tier, anchor,
                         min, max, status, output, workers, inspected, cropState));
+                if(building.contains("FurnitureScore")) data.furnitureScores.put(id,Math.max(0,Math.min(128,building.getInt("FurnitureScore"))));
                 List<BlockPos> footprint = Arrays.stream(building.getLongArray("Footprint"))
                         .limit(MAX_BUILDING_FOOTPRINT).mapToObj(BlockPos::fromLong).toList();
                 data.putBuildingFootprint(id, footprint);
@@ -369,6 +373,7 @@ public class TownSavedData extends PersistentState {
             building.putUuid("Id", registered.id());
             building.putString("Type", registered.type());
             building.putInt("Tier", registered.tier());
+            if(getFurnitureScore(registered.id())>0) building.putInt("FurnitureScore",getFurnitureScore(registered.id()));
             building.putLong("MinPos", registered.minPos().asLong());
             building.putLong("MaxPos", registered.maxPos().asLong());
             building.putString("Status", registered.status().name());

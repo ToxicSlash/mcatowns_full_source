@@ -79,7 +79,11 @@ public final class TownFurniture {
     }
     private static String str(JsonObject obj,String key) { String s=obj.get(key).getAsString(); if(s.isBlank()||s.length()>64) throw new IllegalArgumentException(key); return s; }
     private static int bound(JsonObject obj,String key,int min,int max) { int n=obj.get(key).getAsInt(); if(n<min||n>max) throw new IllegalArgumentException(key); return n; }
-    public static boolean isFurniture(Block block) { return catalog.blocks().containsKey(block); }
+    public static boolean isFurniture(Block block) {
+        Catalog c=catalog;
+        var entry=c.byId().get(c.blocks().getOrDefault(block,""));
+        return entry!=null && !"materials".equals(entry.rule().category());
+    }
 
     public static Report preview(String type) { return report(type,Map.of(),false); }
     private static Report report(String type,Map<String,Integer> counts,boolean inspected) {
@@ -118,11 +122,19 @@ public final class TownFurniture {
         }
         var counts=new HashMap<String,Integer>();
         Catalog c=catalog;
+        var outdoor=neighbors.stream().filter(other -> !other.id().equals(buildingId)
+                && OUTDOOR.contains(other.type()) && other.anchor().getSquaredDistance(anchor)<=24*24).toList();
         for(var pos:cells) {
             if(world.isOutOfHeightLimit(pos)||!world.getWorldBorder().contains(pos)||!world.isChunkLoaded(pos)) return preview(type);
             if(excluded.contains(pos)) continue;
-            if(OUTDOOR.contains(type) && neighbors.stream().anyMatch(other -> !other.id().equals(buildingId)
-                    && OUTDOOR.contains(other.type()) && other.anchor().getSquaredDistance(pos)<anchor.getSquaredDistance(pos))) continue;
+            if(OUTDOOR.contains(type) && outdoor.stream().anyMatch(other -> {
+                int radius="park".equals(other.type())?6:4;
+                var p=other.anchor();
+                if(Math.abs(pos.getX()-p.getX())>radius || Math.abs(pos.getZ()-p.getZ())>radius
+                        || pos.getY()<p.getY()-1 || pos.getY()>p.getY()+2)return false;
+                double own=anchor.getSquaredDistance(pos), rival=p.getSquaredDistance(pos);
+                return rival<own || rival==own && other.id().compareTo(buildingId)<0;
+            })) continue;
             var state=world.getBlockState(pos);
             String option=c.blocks().get(state.getBlock());
             if(option==null) continue;
