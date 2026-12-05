@@ -406,11 +406,54 @@ public final class TownConnectedServerProbe implements ModInitializer {
                 player.getInventory().setStack(5, ItemStack.EMPTY);
                 InventoryHelper.remove(player.getInventory(), feeCoin, InventoryHelper.count(player.getInventory(), feeCoin));
                 System.out.println("TOWN_CONNECTED_STARTER_TOKENS_OK");
+                verifyRequestOverflow(player,data);
                 BountifulRedemptionFixture.verify(player, data, BASE.add(5, 0, 3), feeCoin);
                 prepareRecruitment(player, data);
                 advance("recruit_blocked");
             }
             default -> throw new IllegalStateException("Unexpected starter phase " + phase);
+        }
+    }
+
+    private void verifyRequestOverflow(ServerPlayerEntity player,TownSavedData data) {
+        var inventory=player.getInventory();
+        var original=new java.util.ArrayList<ItemStack>();
+        for(int i=0;i<inventory.size();i++)original.add(inventory.getStack(i).copy());
+        long nextDay=data.getNextRequestDay();
+        long day=player.getServerWorld().getTimeOfDay()/24000;
+        var bell=PlayerTownRegistry.get(player.getServerWorld()).getOwnedTown(player.getUuid()).orElseThrow().anchor();
+        var request=new com.example.mcatowns.town.TownRequest("ci_payment","Payment overflow",
+                com.example.mcatowns.town.TownRequest.Type.ROUTINE,
+                java.util.Map.of("minecraft:oak_log",2,"oak_log",3),day+1,0,2,1);
+        try {
+            require(data.getPendingTownTokens()==0&&data.getPendingBevelRewards()==0,"Unexpected pending rewards");
+            inventory.clear();
+            for(int i=0;i<inventory.main.size();i++)inventory.setStack(i,new ItemStack(Items.COBBLESTONE,64));
+            inventory.setStack(5,new ItemStack(Items.OAK_LOG,4));
+            data.setActiveRequest(request);
+            com.example.mcatowns.town.TownRequestService.submit(player,bell,request.name(),request.dueDay());
+            require(data.getActiveRequest()==request&&inventory.getStack(5).getCount()==4,
+                    "Aliased material requirements allowed partial payment");
+            inventory.setStack(5,new ItemStack(Items.OAK_LOG,6));
+            com.example.mcatowns.town.TownRequestService.submit(player,bell,request.name(),request.dueDay());
+            require(data.getActiveRequest()==null&&inventory.getStack(5).getCount()==1
+                    &&data.getPendingTownTokens()==2&&data.getPendingBevelRewards()==1,"Full inventory lost request rewards");
+            var reopened=TownSavedData.fromNbt(data.snapshotNbt());
+            require(reopened.getPendingTownTokens()==2&&reopened.getPendingBevelRewards()==1
+                    &&reopened.getActiveRequest()==null,"Pending rewards or cleared request lost on save");
+            com.example.mcatowns.town.TownRequestService.submit(player,bell,request.name(),request.dueDay());
+            require(inventory.getStack(5).getCount()==1&&data.getPendingTownTokens()==2,"Stale request changed payment");
+            inventory.setStack(6,ItemStack.EMPTY);
+            inventory.setStack(7,ItemStack.EMPTY);
+            com.example.mcatowns.town.TownTokenService.claimPending(player,data);
+            com.example.mcatowns.town.TownTokenService.claimPending(player,data);
+            require(data.getPendingTownTokens()==0&&data.getPendingBevelRewards()==0
+                    &&com.example.mcatowns.town.TownTokenService.count(inventory,data)==2
+                    &&InventoryHelper.count(inventory,feeCoin)==1,"Reward retry was not exactly once");
+            System.out.println("TOWN_CONNECTED_REQUEST_OVERFLOW_OK");
+        } finally {
+            data.clearRequest(nextDay);
+            for(int i=0;i<original.size();i++)inventory.setStack(i,original.get(i));
         }
     }
 

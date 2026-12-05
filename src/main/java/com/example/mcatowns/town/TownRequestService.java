@@ -49,14 +49,15 @@ public final class TownRequestService {
         if (day < request.dueDay()) return;
         StorehouseBlockEntity storehouse = findStorehouse(world, data);
         if (storehouse == null) return; // Never fail a request because its chunk was unloaded.
-        if (hasAll(storehouse, request.requirements())) {
-            consume(storehouse, request.requirements());
-            data.addProsperity(request.prosperityReward());
-            data.addTownTokens(request.tokenReward());
-            if ("player_created".equals(context.source())) data.addBevelRewards(request.bevelReward());
+        var costs = resolveCosts(request);
+        if (!costs.isEmpty() && costs.entrySet().stream().allMatch(e -> count(storehouse,e.getKey()) >= e.getValue())) {
+            costs.forEach((item, amount) -> remove(storehouse,item,amount));
+            storehouse.markDirty();
+            complete(data,request,day,"player_created".equals(context.source()));
+        } else {
+            // Normal requests are optional community needs.
+            data.clearRequest(day + 1);
         }
-        // Normal requests are optional community needs. Expiry clears them without a punishment.
-        data.clearRequest(day + 1);
     }
 
     /** Direct hand-in at the founder's bell, before a Storehouse exists.
@@ -74,23 +75,15 @@ public final class TownRequestService {
         long day = TownManager.getDay(world);
         if (request == null || !request.name().equals(expectedName) || request.dueDay() != expectedDueDay
                 || day > request.dueDay()) return;
-        var costs = new LinkedHashMap<Item, Integer>();
-        if (request.requirements().isEmpty()) return;
-        for (var entry : request.requirements().entrySet()) {
-            Identifier id = Identifier.tryParse(entry.getKey());
-            if (id == null || !Registries.ITEM.containsId(id) || entry.getValue() <= 0) return;
-            costs.merge(Registries.ITEM.get(id), entry.getValue(), Math::addExact);
-        }
+        var costs = resolveCosts(request);
+        if (costs.isEmpty()) return;
         if (costs.entrySet().stream().anyMatch(e ->
                 com.example.mcatowns.util.InventoryHelper.count(player.getInventory(), e.getKey()) < e.getValue())) {
             player.sendMessage(net.minecraft.text.Text.literal("You do not have all the requested materials."), true);
             return;
         }
         costs.forEach((item, amount) -> com.example.mcatowns.util.InventoryHelper.remove(player.getInventory(), item, amount));
-        data.addProsperity(request.prosperityReward());
-        data.addTownTokens(request.tokenReward());
-        data.addBevelRewards(request.bevelReward());
-        data.clearRequest(day + 1);
+        complete(data,request,day,true);
         TownTokenService.claimPending(player, data);
         player.sendMessage(net.minecraft.text.Text.literal("Community request completed."), false);
     }
@@ -151,19 +144,35 @@ public final class TownRequestService {
 
     private static StorehouseBlockEntity findStorehouse(ServerWorld world, TownSavedData data) {
         for (RegisteredTownBuilding building : data.getRegisteredBuildings()) {
-            if (!building.type().equals("storehouse") || !world.isChunkLoaded(building.pos())) continue;
+            if (!building.type().equals("storehouse") || building.status()==BuildingStatus.NEEDS_INSPECTION
+                    || building.status()==BuildingStatus.INFRASTRUCTURE_BLOCKED
+                    || !world.isChunkLoaded(building.pos())) continue;
             if (world.getBlockEntity(building.pos()) instanceof StorehouseBlockEntity storehouse) return storehouse;
         }
         return null;
     }
 
-    private static boolean hasAll(StorehouseBlockEntity inventory, Map<String, Integer> requirements) {
-        return requirements.entrySet().stream().allMatch(entry -> count(inventory, item(entry.getKey())) >= entry.getValue());
+    /** One validation/preflight contract for both hand-in routes. A legacy
+     * malformed request must not mint rewards or consume a partial payment. */
+    private static Map<Item,Integer> resolveCosts(TownRequest request) {
+        var costs=new LinkedHashMap<Item,Integer>();
+        for(var entry:request.requirements().entrySet()) {
+            var id=Identifier.tryParse(entry.getKey());
+            if(id==null||!Registries.ITEM.containsId(id)||entry.getValue()<=0)return Map.of();
+            var item=Registries.ITEM.get(id);
+            if(item==net.minecraft.item.Items.AIR)return Map.of();
+            long sum=(long)costs.getOrDefault(item,0)+entry.getValue();
+            if(sum>Integer.MAX_VALUE)return Map.of();
+            costs.put(item,(int)sum);
+        }
+        return costs;
     }
 
-    private static void consume(StorehouseBlockEntity inventory, Map<String, Integer> requirements) {
-        requirements.forEach((id, amount) -> remove(inventory, item(id), amount));
-        inventory.markDirty();
+    private static void complete(TownSavedData data,TownRequest request,long day,boolean payCoins) {
+        data.addProsperity(request.prosperityReward());
+        data.addTownTokens(request.tokenReward());
+        if(payCoins)data.addBevelRewards(request.bevelReward());
+        data.clearRequest(day+1);
     }
 
     private static int count(StorehouseBlockEntity inventory, Item item) {
