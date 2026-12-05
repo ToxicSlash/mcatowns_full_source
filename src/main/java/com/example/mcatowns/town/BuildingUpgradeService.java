@@ -13,7 +13,7 @@ public final class BuildingUpgradeService {
                         String rank,boolean eligible,String reason) {}
     public static boolean supported(String type) {
         return switch(type) {
-            case "residence","civic_office","blacksmith","scholar" -> true;
+            case "residence","civic_office","blacksmith","scholar","storehouse","granary","guard_post" -> true;
             default -> false;
         };
     }
@@ -30,6 +30,10 @@ public final class BuildingUpgradeService {
                     && categories.getOrDefault("heating",0)>=1;
             case "scholar" -> categories.getOrDefault("books",0)>=1
                     && categories.getOrDefault("research",0)>=1;
+            case "storehouse","granary" -> categories.getOrDefault("storage",0)>=2
+                    && categories.getOrDefault("materials",0)>=1;
+            case "guard_post" -> categories.getOrDefault("bedding",0)>=1
+                    && categories.getOrDefault("training",0)>=1;
             default -> false;
         };
     }
@@ -44,7 +48,7 @@ public final class BuildingUpgradeService {
         int purchased=data.purchasedTier(building),target=purchased+1;
         int tokens=target==2?2:4,coins=target==2?4:8,prosperity=target==2?10:25;
         TownRank rank=target==2
-                ? ("blacksmith".equals(building.type())||"scholar".equals(building.type())?TownRank.HAMLET:TownRank.CAMP)
+                ? ("blacksmith".equals(building.type())||"scholar".equals(building.type())||"guard_post".equals(building.type())?TownRank.HAMLET:TownRank.CAMP)
                 : TownRank.VILLAGE;
         String reason="";
         if(!supported(building.type())||target>3)reason="No further paid tier";

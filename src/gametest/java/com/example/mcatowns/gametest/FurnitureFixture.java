@@ -163,6 +163,7 @@ final class FurnitureFixture {
                     &&com.example.mcatowns.util.InventoryHelper.count(inventory,coin)==0,"Restoration required payment or failed");
             System.out.println("TOWN_CONNECTED_RESIDENCE_UPGRADE_OK");
             verifyWorkplace(player,data,home.anchor().up(16),coin);
+            verifyStorage(player,data,home.anchor().up(16),coin);
         }finally{
             saved.forEach((pos,state)->world.setBlockState(pos,state,3));
             for(int i=0;i<original.size();i++)inventory.setStack(i,original.get(i));
@@ -242,6 +243,55 @@ final class FurnitureFixture {
         } finally {
             if(registered)data.unregisterBuilding(anchor);
             saved.forEach((p,state)->world.setBlockState(p,state,3));
+        }
+    }
+    private static void verifyStorage(ServerPlayerEntity player,TownSavedData data,BlockPos origin,net.minecraft.item.Item coin) {
+        var world=player.getServerWorld();
+        var inventory=player.getInventory();
+        var saved=new LinkedHashMap<BlockPos,BlockState>();
+        var station=com.example.mcatowns.registry.ModBlocks.STOREHOUSE;
+        var building=new RegisteredTownBuilding(UUID.randomUUID(),"storehouse",1,origin,
+                origin.add(-2,0,-2),origin.add(2,2,2),BuildingStatus.UNDERSTAFFED,0,List.of(),0,0);
+        boolean registered=false;
+        try {
+            for(var p:BlockPos.iterate(origin.add(-3,-1,-3),origin.add(3,3,3))) {
+                var pos=p.toImmutable();
+                check(world.isChunkLoaded(pos),"Storage fixture chunk not loaded");
+                saved.put(pos,world.getBlockState(pos));
+                boolean shell=Math.abs(pos.getX()-origin.getX())==3||Math.abs(pos.getZ()-origin.getZ())==3
+                        ||pos.getY()==origin.getY()-1||pos.getY()==origin.getY()+3;
+                world.setBlockState(pos,shell?Blocks.STONE.getDefaultState():Blocks.AIR.getDefaultState(),3);
+            }
+            world.setBlockState(origin,station.getDefaultState(),3);
+            var blocks=List.of(Blocks.BARREL,Blocks.BARREL,Blocks.HAY_BLOCK,Blocks.HAY_BLOCK,
+                    Registries.BLOCK.get(new Identifier("handcrafted","oak_desk")),Blocks.LANTERN);
+            var spots=List.of(origin.add(-2,0,-1),origin.add(2,0,-1),origin.add(-2,0,1),
+                    origin.add(2,0,1),origin.add(0,0,-2),origin.add(0,0,2));
+            for(int i=0;i<blocks.size();i++)world.setBlockState(spots.get(i),blocks.get(i).getDefaultState(),3);
+            check(data.registerBuilding(building),"Storage fixture registration failed");
+            registered=true;
+            var cells=TownBuildingService.mapFootprint(world,data,building);
+            check(cells.contains(origin)&&cells.containsAll(spots),"Storage footprint incomplete");
+            data.setBuildingFootprint(building.id(),cells);
+            inventory.setStack(1,TownTokenService.create(data,com.example.mcatowns.registry.ModItems.TOWN_TOKEN,2));
+            inventory.setStack(2,new net.minecraft.item.ItemStack(coin,4));
+            BuildingUpgradeService.buy(player,"storehouse",building.id(),1);
+            var paid=data.getBuildingAt(origin);
+            check(paid.tier()==2&&data.purchasedTier(paid)==2&&TownTokenService.count(inventory,data)==0
+                    &&com.example.mcatowns.util.InventoryHelper.count(inventory,coin)==0,"Storage upgrade failed");
+            world.setBlockState(spots.get(0),Blocks.AIR.getDefaultState(),3);
+            world.setBlockState(spots.get(1),Blocks.AIR.getDefaultState(),3);
+            FurnitureInvalidation.mark(world,origin);
+            FurnitureInvalidation.refresh(world,data,FurnitureInvalidation.drain(world));
+            check(data.getBuildingAt(origin).tier()==1&&data.purchasedTier(paid)==2,"Storage loss did not suspend tier");
+            for(int i=0;i<2;i++)world.setBlockState(spots.get(i),blocks.get(i).getDefaultState(),3);
+            FurnitureInvalidation.mark(world,origin);
+            FurnitureInvalidation.refresh(world,data,FurnitureInvalidation.drain(world));
+            check(data.getBuildingAt(origin).tier()==2&&TownTokenService.count(inventory,data)==0,"Storage restoration failed");
+            System.out.println("TOWN_CONNECTED_STORAGE_UPGRADE_OK");
+        } finally {
+            if(registered)data.unregisterBuilding(origin);
+            saved.forEach((pos,state)->world.setBlockState(pos,state,3));
         }
     }
     private static void check(boolean ok,String message){if(!ok)throw new IllegalStateException(message);}

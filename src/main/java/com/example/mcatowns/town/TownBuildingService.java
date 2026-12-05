@@ -432,7 +432,14 @@ public final class TownBuildingService {
         if(!buildingBoundsLoaded(world,building))return List.of();
         var anchor=building.anchor();
         if("residence".equals(building.type()))return residenceFootprint(world,anchor);
-        if("civic_office".equals(building.type())&&!world.getBlockState(anchor).isOf(ModBlocks.MAYOR_DESK))return List.of();
+        var station=switch(building.type()){
+            case "civic_office" -> ModBlocks.MAYOR_DESK;
+            case "storehouse" -> ModBlocks.STOREHOUSE;
+            case "granary" -> ModBlocks.SILO;
+            case "guard_post" -> ModBlocks.BARRACKS;
+            default -> null;
+        };
+        if(station!=null&&!world.getBlockState(anchor).isOf(station))return List.of();
         if("blacksmith".equals(building.type())&&!Set.of("blacksmith","weaponsmith","toolsmith")
                 .contains(MCAIntegration.getBuildingTypeAt(world,anchor).orElse("")))return List.of();
         if("scholar".equals(building.type())&&!"library".equals(MCAIntegration.getBuildingTypeAt(world,anchor).orElse("")))return List.of();
