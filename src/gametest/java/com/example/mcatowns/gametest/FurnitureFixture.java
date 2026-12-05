@@ -113,8 +113,7 @@ final class FurnitureFixture {
         var coin=TownMoney.feeCoin();
         check(coin!=null,"Currency provider missing");
         try {
-            data.advanceTo(TownRank.CAMP);
-            data.addProsperity(30);
+            check(data.getTownRank()==TownRank.HAMLET,"Earned rank progression must precede upgrade fixture");
             player.changeGameMode(net.minecraft.world.GameMode.SURVIVAL);
             player.teleport(world,home.anchor().getX()+.5,home.anchor().getY(),home.anchor().getZ()+.5,0,0);
             inventory.clear();

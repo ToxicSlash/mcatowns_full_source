@@ -78,6 +78,7 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                         }
                         case "recruit_blocked", "recruit_buy", "recruit_repeat" ->
                                 ModNetworking.sendRecruitVillager(java.util.UUID.fromString(Files.readString(shared.resolve("recruit-npc"))));
+                        case "progression_recruit" -> { /* Allow native bed POI updates before recruitment. */ }
                         case "research_remote", "research_blocked", "research_cost", "research_buy" ->
                                 ModNetworking.sendResearch(java.util.UUID.fromString(Files.readString(shared.resolve("research-npc"))), "park");
                         case "research_repeat" -> {

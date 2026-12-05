@@ -57,6 +57,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
     private int previousFriendship;
     private int previousSpecialistChance;
     private int recruitmentCost;
+    private ProgressionFixture progression;
 
     @Override public void onInitialize() {
         String path = System.getProperty("town.test.connected");
@@ -250,6 +251,11 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     starterRequestPhase(player, data);
                 } else if (phase.startsWith("recruit_")) {
                     recruitmentPhase(player, data);
+                } else if (phase.equals("progression_recruit")) {
+                    progression.finish(player,data);
+                    progression=null;
+                    prepareResearch(player,data);
+                    advance("research_remote");
                 } else if (phase.startsWith("research_")) {
                     researchPhase(player, data);
                 } else if (phase.equals("furniture_screen")) {
@@ -521,8 +527,9 @@ public final class TownConnectedServerProbe implements ModInitializer {
                 config.residentFriendshipHearts = previousFriendship;
                 config.specialistChancePercent = previousSpecialistChance;
                 System.out.println("TOWN_CONNECTED_RECRUITMENT_OK");
-                prepareResearch(player, data);
-                advance("research_remote");
+                progression=new ProgressionFixture(BASE);
+                progression.prepare(player,data,feeCoin);
+                advance("progression_recruit");
             }
             default -> throw new IllegalStateException("Unexpected recruitment phase " + phase);
         }

@@ -142,6 +142,27 @@ final class BountifulRedemptionFixture {
         }
     }
 
+    /** Deterministic native offers for the rank-playthrough economy; the
+     * provider binds each offer and its real cash-in consumes the objective. */
+    static void earnOne(ServerPlayerEntity player,TownSavedData data,BlockPos pos) throws Exception {
+        var world=player.getServerWorld();
+        var entity=world.getBlockEntity(pos);
+        var add=entity.getClass().getDeclaredMethod("addBounty",int.class,ItemStack.class);
+        add.setAccessible(true);
+        var offer=bounty(world.getTime(),true);
+        add.invoke(entity,0,offer);
+        check(offer.getNbt()!=null&&offer.getNbt().getCompound("McaTownsBounty").containsUuid("Town"),
+                "Progression offer failed binding");
+        int before=TownTokenService.count(player.getInventory(),data),prosperity=data.getProsperity();
+        player.getInventory().setStack(6,new ItemStack(Items.STICK,2));
+        player.setStackInHand(Hand.OFF_HAND,offer);
+        interact(player,pos);
+        check(player.getOffHandStack().isEmpty()&&InventoryHelper.count(player.getInventory(),Items.STICK)==0
+                &&TownTokenService.count(player.getInventory(),data)==before+1
+                &&data.getProsperity()==Math.min(data.getTownRank().maxProsperity(),prosperity+1),
+                "Progression bounty did not pay exactly once");
+    }
+
     private static void interact(ServerPlayerEntity player, BlockPos pos) {
         var world = player.getServerWorld();
         world.getBlockState(pos).onUse(world, player, Hand.OFF_HAND,
