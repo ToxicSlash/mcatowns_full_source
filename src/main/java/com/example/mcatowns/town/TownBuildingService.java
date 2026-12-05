@@ -964,7 +964,14 @@ public final class TownBuildingService {
                             || !isSolidStructureBlock(world, candidate) || !hasRoof(world, candidate, 12)) {
                         continue;
                     }
-                    if (isInteriorFurnitureBlock(world.getBlockState(candidate).getBlock())
+                    Block block=world.getBlockState(candidate).getBlock();
+                    // Stockpiles can occupy a floor cell, but iron/hay/etc.
+                    // are also legitimate wall materials. Only admit a stockpile
+                    // surrounded by the already traced interior, never flood
+                    // through a wall made of these blocks.
+                    boolean enclosedStock=TownFurniture.isStockpile(block)
+                            && surroundedByInterior(candidate,cells);
+                    if (enclosedStock || isInteriorFurnitureBlock(block)
                             && !hasOutsideAirNeighbor(world, candidate, cells)) {
                         cells.add(mapCellKey(candidate.getX(), candidate.getZ()));
                         additions.add(candidate.toImmutable());
@@ -974,6 +981,14 @@ public final class TownBuildingService {
             }
             footprint.addAll(additions);
         } while (changed);
+    }
+
+    private static boolean surroundedByInterior(BlockPos pos, Set<Long> cells) {
+        for (var direction : net.minecraft.util.math.Direction.Type.HORIZONTAL) {
+            var adjacent=pos.offset(direction);
+            if(!cells.contains(mapCellKey(adjacent.getX(),adjacent.getZ())))return false;
+        }
+        return true;
     }
 
     private static boolean hasOutsideAirNeighbor(ServerWorld world, BlockPos pos, Set<Long> interiorCells) {

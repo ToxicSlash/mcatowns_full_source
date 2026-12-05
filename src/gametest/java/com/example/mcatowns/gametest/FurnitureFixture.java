@@ -265,16 +265,25 @@ final class FurnitureFixture {
             world.setBlockState(origin,station.getDefaultState(),3);
             var blocks=List.of(Blocks.BARREL,Blocks.BARREL,Blocks.HAY_BLOCK,Blocks.HAY_BLOCK,
                     Registries.BLOCK.get(new Identifier("handcrafted","oak_desk")),Blocks.LANTERN);
-            var spots=List.of(origin.add(-2,0,-1),origin.add(2,0,-1),origin.add(-2,0,1),
-                    origin.add(2,0,1),origin.add(0,0,-2),origin.add(0,0,2));
+            var spots=List.of(origin.add(-2,0,-1),origin.add(2,0,-1),origin.add(-1,0,1),
+                    origin.add(1,0,1),origin.add(0,0,-2),origin.add(0,0,2));
             for(int i=0;i<blocks.size();i++)world.setBlockState(spots.get(i),blocks.get(i).getDefaultState(),3);
+            // Hay is permitted as an enclosed stockpile, not as a path
+            // through a structural wall or as extra floor-plan area.
+            var stockWall=origin.add(3,0,0);
+            world.setBlockState(stockWall,Blocks.HAY_BLOCK.getDefaultState(),3);
+            world.setBlockState(stockWall.up(),Blocks.HAY_BLOCK.getDefaultState(),3);
             check(data.registerBuilding(building),"Storage fixture registration failed");
             registered=true;
             var cells=TownBuildingService.mapFootprint(world,data,building);
-            check(cells.contains(origin)&&cells.containsAll(spots),"Storage footprint incomplete");
+            check(cells.contains(origin)&&cells.containsAll(spots)&&!cells.contains(stockWall),
+                    "Storage footprint incomplete or crossed stockpile wall: "+spots.stream().filter(pos->!cells.contains(pos)).toList());
             data.setBuildingFootprint(building.id(),cells);
             inventory.setStack(1,TownTokenService.create(data,com.example.mcatowns.registry.ModItems.TOWN_TOKEN,2));
             inventory.setStack(2,new net.minecraft.item.ItemStack(coin,4));
+            var report=TownFurniture.inspectRegistered(world,data,building);
+            check(report.inspected()&&report.score().categories().getOrDefault("materials",0)==2
+                    &&report.score().total()>=6,"Storage furnishing score incomplete: "+report.score());
             BuildingUpgradeService.buy(player,"storehouse",building.id(),1);
             var paid=data.getBuildingAt(origin);
             check(paid.tier()==2&&data.purchasedTier(paid)==2&&TownTokenService.count(inventory,data)==0

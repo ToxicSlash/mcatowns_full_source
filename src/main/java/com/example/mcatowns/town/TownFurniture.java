@@ -85,9 +85,19 @@ public final class TownFurniture {
     private static String str(JsonObject obj,String key) { String s=obj.get(key).getAsString(); if(s.isBlank()||s.length()>64) throw new IllegalArgumentException(key); return s; }
     private static int bound(JsonObject obj,String key,int min,int max) { int n=obj.get(key).getAsInt(); if(n<min||n>max) throw new IllegalArgumentException(key); return n; }
     public static boolean isFurniture(Block block) {
-        Catalog c=catalog;
-        var entry=c.byId().get(c.blocks().getOrDefault(block,""));
+        var entry=entryFor(block);
         return entry!=null && !"materials".equals(entry.rule().category());
+    }
+
+    static boolean isStockpile(Block block) {
+        var entry=entryFor(block);
+        return entry!=null && "materials".equals(entry.rule().category());
+    }
+
+    private static Entry entryFor(Block block) {
+        Catalog c=catalog;
+        var id=c.blocks().get(block);
+        return id==null?null:c.byId().get(id);
     }
 
     public static Report preview(String type) { return report(type,Map.of(),false); }
