@@ -1012,6 +1012,13 @@ public final class TownBuildingService {
 
     private static boolean isInteriorFurnitureBlock(Block block) {
         return TownFurniture.isFurniture(block)
+                // Native town service stations occupy interior cells, not
+                // structural walls. Keep them distinct from scored furnishings.
+                || block == ModBlocks.MAYOR_DESK
+                || block == ModBlocks.STOREHOUSE
+                || block == ModBlocks.SILO
+                || block == ModBlocks.BARRACKS
+                || block == ModBlocks.TREASURY
                 || block == Blocks.CRAFTING_TABLE
                 || block == Blocks.CHEST
                 || block == Blocks.TRAPPED_CHEST

@@ -161,8 +161,8 @@ final class FurnitureFixture {
             FurnitureInvalidation.refresh(world,data,FurnitureInvalidation.drain(world));
             check(data.getBuildingAt(home.anchor()).tier()==2&&TownTokenService.count(inventory,data)==0
                     &&com.example.mcatowns.util.InventoryHelper.count(inventory,coin)==0,"Restoration required payment or failed");
-            verifyWorkplace(player,data,home.anchor().up(16),coin);
             System.out.println("TOWN_CONNECTED_RESIDENCE_UPGRADE_OK");
+            verifyWorkplace(player,data,home.anchor().up(16),coin);
         }finally{
             saved.forEach((pos,state)->world.setBlockState(pos,state,3));
             for(int i=0;i<original.size();i++)inventory.setStack(i,original.get(i));
@@ -198,7 +198,8 @@ final class FurnitureFixture {
             check(data.registerBuilding(office),"Office fixture registration failed");
             registered=true;
             var cells=TownBuildingService.mapFootprint(world,data,office);
-            check(!cells.isEmpty(),"Office enclosure not detected");
+            check(cells.contains(anchor),"Office enclosure must include the native Mayor Desk");
+            check(cells.containsAll(spots),"Office enclosure omitted native furnishings");
             data.setBuildingFootprint(office.id(),cells);
             player.teleport(world,origin.getX()+.5,origin.getY(),origin.getZ()+1.5,0,0);
             inventory.setStack(1,TownTokenService.create(data,com.example.mcatowns.registry.ModItems.TOWN_TOKEN,2));
@@ -224,6 +225,19 @@ final class FurnitureFixture {
             FurnitureInvalidation.mark(world,lectern);
             FurnitureInvalidation.refresh(world,data,FurnitureInvalidation.drain(world));
             check(data.getBuildingAt(anchor).tier()==2&&TownTokenService.count(inventory,data)==0,"Workplace restoration failed");
+            // A programmatic station replacement must suspend the paid
+            // entitlement even when decoration and research scores remain high.
+            world.setBlockState(anchor,Blocks.AIR.getDefaultState(),3);
+            FurnitureInvalidation.mark(world,anchor);
+            FurnitureInvalidation.refresh(world,data,FurnitureInvalidation.drain(world));
+            var missingDesk=data.getBuildingAt(anchor);
+            check(missingDesk.tier()==1&&data.purchasedTier(missingDesk)==2
+                    &&data.getFurnitureScore(office.id())==0,"Missing native desk retained workplace benefits");
+            world.setBlockState(anchor,com.example.mcatowns.registry.ModBlocks.MAYOR_DESK.getDefaultState(),3);
+            FurnitureInvalidation.mark(world,anchor);
+            FurnitureInvalidation.refresh(world,data,FurnitureInvalidation.drain(world));
+            check(data.getBuildingAt(anchor).tier()==2&&TownTokenService.count(inventory,data)==0,
+                    "Native desk restoration must not charge again");
             System.out.println("TOWN_CONNECTED_WORKPLACE_UPGRADE_OK");
         } finally {
             if(registered)data.unregisterBuilding(anchor);
