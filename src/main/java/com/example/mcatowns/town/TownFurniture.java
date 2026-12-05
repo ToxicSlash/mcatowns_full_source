@@ -175,8 +175,11 @@ public final class TownFurniture {
 
     public static Report inspectRegistered(ServerWorld world,TownSavedData data,RegisteredTownBuilding building) {
         if(!TownBuildingService.buildingBoundsLoaded(world,building)) return preview(building.type());
-        var footprint="residence".equals(building.type())
-                ? TownBuildingService.residenceFootprint(world,building.anchor()) : TownBuildingService.mapFootprint(world,data,building);
+        var footprint=BuildingUpgradeService.supported(building.type())
+                ? TownBuildingService.upgradeFootprint(world,data,building) : TownBuildingService.mapFootprint(world,data,building);
+        if(BuildingUpgradeService.supported(building.type())
+                && (footprint.isEmpty()||TownBuildingService.overlapsRegisteredStructure(world,data,footprint,building.id())))
+            return preview(building.type());
         return inspect(world,data,building.type(),building.anchor(),building.id(),footprint);
     }
 }

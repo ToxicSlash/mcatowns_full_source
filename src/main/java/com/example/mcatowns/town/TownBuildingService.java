@@ -328,9 +328,10 @@ public final class TownBuildingService {
                         && player.squaredDistanceTo(building.anchor().toCenterPos())<=64.0){
                     data.cacheFurnitureScore(building.id(),report.score().total());
                     var effective=BuildingUpgradeService.applyInspection(data,building,report,true);
-                    if(effective.tier()!=building.tier()){
-                        data.replaceBuilding(effective.withOutput(BuildingPerformance.calculateOutput(world,data,effective)));
-                        refreshDerivedValues(data);
+                    var recalculated=effective.withOutput(BuildingPerformance.calculateOutput(world,data,effective));
+                    if(!recalculated.equals(building)) {
+                        data.replaceBuilding(recalculated);
+                        if(effective.tier()!=building.tier())refreshDerivedValues(data);
                         building=data.getBuildingAt(building.anchor());
                     }
                 }
@@ -425,6 +426,19 @@ public final class TownBuildingService {
                 .map(DetectedStructure::footprint).orElse(List.of());
     }
 
+    /** Fresh physical footprint for paid upgrades, without re-registering MCA
+     * structures or loading chunks. Base registration requirements still apply. */
+    static List<BlockPos> upgradeFootprint(ServerWorld world,TownSavedData data,RegisteredTownBuilding building) {
+        if(!buildingBoundsLoaded(world,building))return List.of();
+        var anchor=building.anchor();
+        if("residence".equals(building.type()))return residenceFootprint(world,anchor);
+        if("civic_office".equals(building.type())&&!world.getBlockState(anchor).isOf(ModBlocks.MAYOR_DESK))return List.of();
+        if("blacksmith".equals(building.type())&&!Set.of("blacksmith","weaponsmith","toolsmith")
+                .contains(MCAIntegration.getBuildingTypeAt(world,anchor).orElse("")))return List.of();
+        if("scholar".equals(building.type())&&!"library".equals(MCAIntegration.getBuildingTypeAt(world,anchor).orElse("")))return List.of();
+        return mapFootprint(world,data,building);
+    }
+
     public static boolean buildingBoundsLoaded(ServerWorld world, RegisteredTownBuilding building) {
         return world.isChunkLoaded(building.anchor()) && farmBoundsLoaded(building, world::isChunkLoaded);
     }
@@ -482,8 +496,8 @@ public final class TownBuildingService {
                             min, max, field.valid() ? BuildingStatus.ACTIVE : BuildingStatus.NEEDS_INSPECTION,
                             building.output(), building.workers(), day, field.contributingCrops());
                 }
-                if (verified == null) verified = "residence".equals(updated.type()) && data.purchasedTier(updated)>1
-                        ? residenceFootprint(world,updated.anchor()) : mapFootprint(world, data, updated);
+                if (verified == null) verified = BuildingUpgradeService.supported(updated.type()) && data.purchasedTier(updated)>1
+                        ? upgradeFootprint(world,data,updated) : mapFootprint(world, data, updated);
                 boolean conflict=!verified.isEmpty()&&overlapsRegisteredStructure(world,data,verified,updated.id());
                 if(conflict){
                     // Keep the original saved footprint and paid entitlement.
@@ -497,7 +511,8 @@ public final class TownBuildingService {
                 }
                 var furnishing = TownFurniture.inspect(world, data, updated.type(), updated.anchor(), updated.id(), verified);
                 updated=BuildingUpgradeService.applyInspection(data,updated,furnishing,!verified.isEmpty());
-                if(conflict&&BuildingUpgradeService.supported(updated.type()))data.cacheFurnitureScore(updated.id(),0);
+                if(verified.isEmpty()&&BuildingUpgradeService.supported(updated.type())
+                        &&data.purchasedTier(updated)>1)data.cacheFurnitureScore(updated.id(),0);
                 if (furnishing.inspected()) data.cacheFurnitureScore(updated.id(), furnishing.score().total());
                 int output = BuildingPerformance.calculateOutput(world, data, updated);
                 updated = updated.inspected(day, output, updated.cropState(), updated.tier());

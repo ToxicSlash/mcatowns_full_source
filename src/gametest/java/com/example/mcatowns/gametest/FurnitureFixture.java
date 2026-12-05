@@ -161,6 +161,7 @@ final class FurnitureFixture {
             FurnitureInvalidation.refresh(world,data,FurnitureInvalidation.drain(world));
             check(data.getBuildingAt(home.anchor()).tier()==2&&TownTokenService.count(inventory,data)==0
                     &&com.example.mcatowns.util.InventoryHelper.count(inventory,coin)==0,"Restoration required payment or failed");
+            verifyWorkplace(player,data,home.anchor().up(16),coin);
             System.out.println("TOWN_CONNECTED_RESIDENCE_UPGRADE_OK");
         }finally{
             saved.forEach((pos,state)->world.setBlockState(pos,state,3));
@@ -168,6 +169,65 @@ final class FurnitureFixture {
             inventory.selectedSlot=previousSlot;
             player.teleport(world,x,y,z,yaw,pitch);
             TownBuildingService.refreshInspectionState(world,data,world.getTimeOfDay()/24000);
+        }
+    }
+    /** Real enclosed architect office, seeded registration (not a rank playthrough).
+     * Exercise native station gates, exact charge and suspension/restoration. */
+    private static void verifyWorkplace(ServerPlayerEntity player,TownSavedData data,BlockPos origin,net.minecraft.item.Item coin) {
+        var world=player.getServerWorld();
+        var inventory=player.getInventory();
+        var saved=new LinkedHashMap<BlockPos,BlockState>();
+        var anchor=origin;
+        var office=new RegisteredTownBuilding(UUID.randomUUID(),"civic_office",1,anchor,
+                origin.add(-2,0,-2),origin.add(2,2,2),BuildingStatus.UNDERSTAFFED,0,List.of(),0,0);
+        boolean registered=false;
+        try {
+            for(var p:BlockPos.iterate(origin.add(-3,-1,-3),origin.add(3,3,3))) {
+                var pos=p.toImmutable();
+                check(world.isChunkLoaded(pos),"Workplace fixture chunk not loaded");
+                saved.put(pos,world.getBlockState(pos));
+                boolean shell=Math.abs(pos.getX()-origin.getX())==3||Math.abs(pos.getZ()-origin.getZ())==3
+                        ||pos.getY()==origin.getY()-1||pos.getY()==origin.getY()+3;
+                world.setBlockState(pos,shell?Blocks.STONE.getDefaultState():Blocks.AIR.getDefaultState(),3);
+            }
+            world.setBlockState(anchor,com.example.mcatowns.registry.ModBlocks.MAYOR_DESK.getDefaultState(),3);
+            var furniture=List.of(Registries.BLOCK.get(new Identifier("furniture","sofa_red")),
+                    Registries.BLOCK.get(new Identifier("handcrafted","oak_desk")),Blocks.BOOKSHELF,Blocks.BOOKSHELF,Blocks.LANTERN);
+            var spots=List.of(origin.add(-1,0,-1),origin.add(1,0,-1),origin.add(-2,0,1),origin.add(2,0,1),origin.add(0,0,2));
+            for(int i=0;i<furniture.size();i++)world.setBlockState(spots.get(i),furniture.get(i).getDefaultState(),3);
+            check(data.registerBuilding(office),"Office fixture registration failed");
+            registered=true;
+            var cells=TownBuildingService.mapFootprint(world,data,office);
+            check(!cells.isEmpty(),"Office enclosure not detected");
+            data.setBuildingFootprint(office.id(),cells);
+            player.teleport(world,origin.getX()+.5,origin.getY(),origin.getZ()+1.5,0,0);
+            inventory.setStack(1,TownTokenService.create(data,com.example.mcatowns.registry.ModItems.TOWN_TOKEN,2));
+            inventory.setStack(2,new net.minecraft.item.ItemStack(coin,4));
+            var noStation=TownFurniture.inspectRegistered(world,data,office);
+            check(noStation.inspected()&&noStation.score().total()>=6,"Office needs enough decoration to test station gate");
+            BuildingUpgradeService.buy(player,"civic_office",office.id(),1);
+            check(data.purchasedTier(office)==1&&TownTokenService.count(inventory,data)==2
+                    &&com.example.mcatowns.util.InventoryHelper.count(inventory,coin)==4,"Missing station charged upgrade");
+            var lectern=origin.add(1,0,1);
+            world.setBlockState(lectern,Blocks.LECTERN.getDefaultState(),3);
+            BuildingUpgradeService.buy(player,"civic_office",office.id(),1);
+            var paid=data.getBuildingAt(anchor);
+            check(paid.tier()==2&&data.purchasedTier(paid)==2
+                    &&TownTokenService.count(inventory,data)==0
+                    &&com.example.mcatowns.util.InventoryHelper.count(inventory,coin)==0,"Office purchase failed or charged incorrectly");
+            world.setBlockState(lectern,Blocks.AIR.getDefaultState(),3);
+            FurnitureInvalidation.mark(world,lectern);
+            FurnitureInvalidation.refresh(world,data,FurnitureInvalidation.drain(world));
+            var suspended=data.getBuildingAt(anchor);
+            check(suspended.tier()==1&&data.purchasedTier(suspended)==2,"Missing workstation did not suspend entitlement");
+            world.setBlockState(lectern,Blocks.LECTERN.getDefaultState(),3);
+            FurnitureInvalidation.mark(world,lectern);
+            FurnitureInvalidation.refresh(world,data,FurnitureInvalidation.drain(world));
+            check(data.getBuildingAt(anchor).tier()==2&&TownTokenService.count(inventory,data)==0,"Workplace restoration failed");
+            System.out.println("TOWN_CONNECTED_WORKPLACE_UPGRADE_OK");
+        } finally {
+            if(registered)data.unregisterBuilding(anchor);
+            saved.forEach((p,state)->world.setBlockState(p,state,3));
         }
     }
     private static void check(boolean ok,String message){if(!ok)throw new IllegalStateException(message);}

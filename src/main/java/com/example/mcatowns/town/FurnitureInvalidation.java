@@ -48,7 +48,7 @@ public final class FurnitureInvalidation {
             if(dirty)data.invalidateFurniture(building.id());
             if(data.furnitureRevision(building.id())==revision)continue;
             if(!TownBuildingService.buildingBoundsLoaded(world,building))continue;
-            var footprint=TownBuildingService.residenceFootprint(world,building.anchor());
+            var footprint=TownBuildingService.upgradeFootprint(world,data,building);
             // Avoid accepting a new conflicting footprint or using another
             // building's furniture when rooms become connected.
             boolean valid=!footprint.isEmpty()&&!TownBuildingService.overlapsRegisteredStructure(world,data,footprint,building.id());
@@ -57,8 +57,9 @@ public final class FurnitureInvalidation {
             if(valid&&!report.inspected())continue;
             var updated=BuildingUpgradeService.applyInspection(data,building,report,valid);
             data.cacheFurnitureScore(building.id(),valid?report.score().total():0);
-            if(updated.tier()!=building.tier()){
-                changed|=data.replaceBuilding(updated.withOutput(BuildingPerformance.calculateOutput(world,data,updated)));
+            var recalculated=updated.withOutput(BuildingPerformance.calculateOutput(world,data,updated));
+            if(!recalculated.equals(building)){
+                if(data.replaceBuilding(recalculated)&&updated.tier()!=building.tier())changed=true;
             }
             if(valid)data.setBuildingFootprint(building.id(),footprint);
             data.setFurnitureRevision(building.id(),revision);
