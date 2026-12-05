@@ -55,7 +55,12 @@ public final class TownResearchService {
             return;
         }
         Item essence = config.greatEssenceItemId.isBlank() ? null : item(config.greatEssenceItemId);
-        int essenceCost = essence == null ? 0 : research.greatEssence();
+        if (!player.getAbilities().creativeMode && research.greatEssence()>0
+                && (essence==null || essence==net.minecraft.item.Items.AIR)) {
+            player.sendMessage(Text.literal("Great Essence is unavailable; configure the installed provider."),true);
+            return;
+        }
+        int essenceCost = essence == null || essence==net.minecraft.item.Items.AIR ? 0 : research.greatEssence();
         // Configured currency/essence may share an item ID. Validate the
         // combined amount before unlocking anything or consuming resources.
         java.util.Map<Item, Integer> costs = new java.util.LinkedHashMap<>();

@@ -18,8 +18,18 @@ public record VillagerTownView(
         List<ResearchOption> research,
         int specialistLevel,
         int homeTier,
-        int workplaceTier
+        int workplaceTier,
+        String repairItemId,
+        int repairDamage,
+        int repairCost,
+        boolean repairEligible
 ) {
+    public VillagerTownView(UUID villagerId,String name,int hearts,String specialist,boolean introductionsComplete,
+                            boolean employed,boolean canInvite,int recruitmentCost,List<ResearchOption> research,
+                            int specialistLevel,int homeTier,int workplaceTier) {
+        this(villagerId,name,hearts,specialist,introductionsComplete,employed,canInvite,recruitmentCost,research,
+                specialistLevel,homeTier,workplaceTier,"",0,0,false);
+    }
     public void write(PacketByteBuf buf) {
         buf.writeUuid(villagerId);
         buf.writeString(name, 64);
@@ -33,6 +43,10 @@ public record VillagerTownView(
         buf.writeVarInt(specialistLevel);
         buf.writeVarInt(homeTier);
         buf.writeVarInt(workplaceTier);
+        buf.writeString(repairItemId,256);
+        buf.writeVarInt(repairDamage);
+        buf.writeVarInt(repairCost);
+        buf.writeBoolean(repairEligible);
     }
 
     public static VillagerTownView read(PacketByteBuf buf) {
@@ -53,8 +67,17 @@ public record VillagerTownView(
             home = Math.max(0, Math.min(3, buf.readVarInt()));
             workplace = Math.max(0, Math.min(3, buf.readVarInt()));
         }
+        String repairItem="";
+        int damage=0,repairCost=0;
+        boolean repairEligible=false;
+        if(buf.isReadable()){
+            repairItem=buf.readString(256);
+            damage=Math.max(0,buf.readVarInt());
+            repairCost=Math.max(0,buf.readVarInt());
+            repairEligible=buf.readBoolean();
+        }
         return new VillagerTownView(id, name, hearts, specialist, introduced, employed, invite,
-                cost, List.copyOf(research), level, home, workplace);
+                cost, List.copyOf(research), level, home, workplace,repairItem,damage,repairCost,repairEligible);
     }
 
     public record ResearchOption(String id, String name, boolean unlocked, int scraps, int essence,

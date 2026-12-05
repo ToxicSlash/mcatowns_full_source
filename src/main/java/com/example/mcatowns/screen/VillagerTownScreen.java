@@ -42,6 +42,16 @@ public class VillagerTownScreen extends Screen {
             shop.active = !store;
             addDrawableChild(shop);
             if (store) return;
+            if("Blacksmith".equals(view.specialist())){
+                var repair=ButtonWidget.builder(Text.literal(view.repairDamage()>0
+                                ? "Repair held item ("+view.repairCost()+" currency)" : "Hold a damaged item"),
+                        ignored->ModNetworking.sendRepairHeldItem(view.villagerId(),view.repairItemId(),
+                                view.repairDamage(),view.repairCost()))
+                        .dimensions(left+30,top+136,270,20)
+                        .tooltip(Tooltip.of(Text.literal("Requires assigned usable smithy, damaged main-hand equipment and currency."))).build();
+                repair.active=view.repairEligible();
+                addDrawableChild(repair);
+            }
             for (int i = 0; i < view.research().size(); i++) {
                 var research = view.research().get(i);
                 ButtonWidget button = ButtonWidget.builder(Text.literal(research.name() + (research.unlocked() ? " ✓" : "")),
@@ -83,7 +93,7 @@ public class VillagerTownScreen extends Screen {
             context.drawTextWithShadow(textRenderer, Text.literal("Home: " + tierLabel(view.homeTier())
                     + "  |  Work: " + tierLabel(view.workplaceTier())), left + 16, top + 84, 0xD0D0D0);
             if (store) context.drawCenteredTextWithShadow(textRenderer, Text.literal("No store offers available yet"), width / 2, top + 150, 0xC0C0C0);
-            else if (view.research().isEmpty()) context.drawCenteredTextWithShadow(textRenderer,
+            else if (view.research().isEmpty() && !"Blacksmith".equals(view.specialist())) context.drawCenteredTextWithShadow(textRenderer,
                     Text.literal("No speciality services available yet"), width / 2, top + 150, 0xC0C0C0);
         }
         super.render(context, mouseX, mouseY, delta);

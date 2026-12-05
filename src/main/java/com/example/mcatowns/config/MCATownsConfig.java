@@ -47,6 +47,8 @@ public class MCATownsConfig {
     public int residentRecruitmentCost = 4;
     public int specialistChancePercent = 3;
     public int specialistRecruitmentCost = 12;
+    /** Provisional full-repair fee; each 25% of missing durability costs a coin fraction. */
+    public int blacksmithFullRepairCost = 4;
     public int guardRecruitmentCost = 12;
     public int foodPerResidentPerDay = 1;
 
@@ -133,6 +135,7 @@ public class MCATownsConfig {
         residentRecruitmentCost = clamp(residentRecruitmentCost, 0, 1024);
         specialistChancePercent = clamp(specialistChancePercent, 0, 100);
         specialistRecruitmentCost = clamp(specialistRecruitmentCost, 0, 1024);
+        blacksmithFullRepairCost = clamp(blacksmithFullRepairCost, 1, 1024);
         guardRecruitmentCost = clamp(guardRecruitmentCost, 0, 1024);
         foodPerResidentPerDay = clamp(foodPerResidentPerDay, 0, 100);
         if (!com.example.mcatowns.town.TownMoney.isCoinId(currencyItemId)) currencyItemId = "numismatics:bevel";

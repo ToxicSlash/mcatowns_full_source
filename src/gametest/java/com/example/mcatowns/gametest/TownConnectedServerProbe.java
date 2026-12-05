@@ -261,6 +261,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                 } else if (phase.equals("furniture_screen")) {
                     System.out.println("TOWN_CONNECTED_FURNITURE_SCREEN_OK");
                     FurnitureFixture.verifyUpgrade(player,data);
+                    RepairFixture.verify(player,data,BASE.add(0,8,-8),feeCoin);
                     advance("owner_complete");
                 }
             } catch (Exception e) {
@@ -601,6 +602,11 @@ public final class TownConnectedServerProbe implements ModInitializer {
             case "research_cost" -> {
                 assertResearchUnchanged(player, data, 10);
                 player.getInventory().setStack(2, new ItemStack(feeCoin, 11));
+                var config=com.example.mcatowns.config.MCATownsConfig.get();
+                config.greatEssenceItemId="mcatowns:ci_missing_essence";
+                TownResearchService.research(player,architect.getUuid(),"park");
+                assertResearchUnchanged(player,data,11);
+                config.greatEssenceItemId="numismatics:bevel";
                 advance("research_buy");
             }
             case "research_buy" -> {
