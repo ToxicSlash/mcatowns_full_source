@@ -1,13 +1,10 @@
 package com.example.mcatowns.town;
 
-import com.example.mcatowns.config.MCATownsConfig;
 import com.example.mcatowns.registry.ModItems;
 import com.example.mcatowns.util.InventoryHelper;
 import net.minecraft.item.Item;
-import net.minecraft.registry.Registries;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 
 import java.util.UUID;
 
@@ -48,13 +45,12 @@ public final class TownResearchService {
             return;
         }
 
-        MCATownsConfig config = MCATownsConfig.get();
         Item currency = TownMoney.feeCoin();
         if (!player.getAbilities().creativeMode && research.currency() > 0 && currency == null) {
             player.sendMessage(Text.literal("Create: Numismatics currency is unavailable."), true);
             return;
         }
-        Item essence = config.greatEssenceItemId.isBlank() ? null : item(config.greatEssenceItemId);
+        Item essence = SpecialistServiceAccess.greatEssence();
         if (!player.getAbilities().creativeMode && research.greatEssence()>0
                 && (essence==null || essence==net.minecraft.item.Items.AIR)) {
             player.sendMessage(Text.literal("Great Essence is unavailable; configure the installed provider."),true);
@@ -89,9 +85,4 @@ public final class TownResearchService {
                 && research.specialist() == SpecialistType.fromId(data.getSpecialists().get(id));
     }
 
-    private static Item item(String id) {
-        Identifier identifier = Identifier.tryParse(id);
-        if (identifier == null || !Registries.ITEM.containsId(identifier)) return null;
-        return Registries.ITEM.get(identifier);
-    }
 }

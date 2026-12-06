@@ -72,6 +72,7 @@ public final class ModNetworking {
     public static final Identifier RECRUIT_VILLAGER = id("recruit_villager");
     public static final Identifier RESEARCH = id("research");
     public static final Identifier REPAIR_HELD_ITEM = id("repair_held_item");
+    public static final Identifier STUDY_HELD_ITEM = id("study_held_item");
     public static final Identifier ASSIGN_TOWN_WORKER = id("assign_town_worker");
     public static final Identifier AUTO_ASSIGN_TOWN_WORKERS = id("auto_assign_town_workers");
 
@@ -238,6 +239,13 @@ public final class ModNetworking {
             server.execute(() -> VillagerRecruitmentService.recruit(player, id));
         });
 
+        ServerPlayNetworking.registerGlobalReceiver(STUDY_HELD_ITEM,(server,player,handler,buf,sender)->{
+            if(!acceptPacket(player))return;
+            UUID id; String input,output;int essence;
+            try{id=buf.readUuid();input=buf.readString(256);output=buf.readString(256);essence=buf.readVarInt();}
+            catch(RuntimeException ignored){return;}
+            server.execute(()->com.example.mcatowns.town.ScholarStudyService.study(player,id,input,output,essence));
+        });
         ServerPlayNetworking.registerGlobalReceiver(REPAIR_HELD_ITEM,(server,player,handler,buf,sender)->{
             if(!acceptPacket(player))return;
             UUID id; String item; int damage,cost;
@@ -439,6 +447,12 @@ public final class ModNetworking {
 
     public static void sendRecruitVillager(UUID id) {
         sendClientPacket(RECRUIT_VILLAGER, buf -> buf.writeUuid(id));
+    }
+
+    public static void sendStudyHeldItem(UUID specialist,String input,String output,int essence) {
+        sendClientPacket(STUDY_HELD_ITEM,buf->{
+            buf.writeUuid(specialist);buf.writeString(input,256);buf.writeString(output,256);buf.writeVarInt(essence);
+        });
     }
 
     public static void sendRepairHeldItem(UUID specialist,String item,int damage,int cost) {

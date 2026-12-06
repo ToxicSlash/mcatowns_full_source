@@ -52,6 +52,16 @@ public class VillagerTownScreen extends Screen {
                 repair.active=view.repairEligible();
                 addDrawableChild(repair);
             }
+            if("Scholar".equals(view.specialist())){
+                boolean hasItem=!view.studyInputId().isBlank();
+                var study=ButtonWidget.builder(Text.literal(!hasItem?"Hold an ancient or studied item":
+                                view.studyEssenceCost()>0?"Study held item ("+view.studyEssenceCost()+" Great Essence)":"Exchange for Research Token"),
+                        ignored->ModNetworking.sendStudyHeldItem(view.villagerId(),view.studyInputId(),view.studyOutputId(),view.studyEssenceCost()))
+                        .dimensions(left+14,top+136,302,20)
+                        .tooltip(Tooltip.of(Text.literal("Requires assigned usable library, material, fee and output space."))).build();
+                study.active=view.studyEligible();
+                addDrawableChild(study);
+            }
             for (int i = 0; i < view.research().size(); i++) {
                 var research = view.research().get(i);
                 ButtonWidget button = ButtonWidget.builder(Text.literal(research.name() + (research.unlocked() ? " ✓" : "")),
@@ -93,7 +103,7 @@ public class VillagerTownScreen extends Screen {
             context.drawTextWithShadow(textRenderer, Text.literal("Home: " + tierLabel(view.homeTier())
                     + "  |  Work: " + tierLabel(view.workplaceTier())), left + 16, top + 84, 0xD0D0D0);
             if (store) context.drawCenteredTextWithShadow(textRenderer, Text.literal("No store offers available yet"), width / 2, top + 150, 0xC0C0C0);
-            else if (view.research().isEmpty() && !"Blacksmith".equals(view.specialist())) context.drawCenteredTextWithShadow(textRenderer,
+            else if (view.research().isEmpty() && !"Blacksmith".equals(view.specialist()) && !"Scholar".equals(view.specialist())) context.drawCenteredTextWithShadow(textRenderer,
                     Text.literal("No speciality services available yet"), width / 2, top + 150, 0xC0C0C0);
         }
         super.render(context, mouseX, mouseY, delta);

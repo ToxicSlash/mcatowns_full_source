@@ -24,7 +24,10 @@ final class RepairFixture {
         var e=Registries.ENTITY_TYPE.get(new Identifier("mca","male_villager")).create(world);
         check(e instanceof VillagerEntity,"Native smith missing");
         var smith=(VillagerEntity)e;
-        boolean registered=false;
+        boolean registered=false,logisticsRegistered=false;
+        var supply=anchor.add(4,0,0);
+        var logistics=new RegisteredTownBuilding(UUID.randomUUID(),"storehouse",1,supply,supply,supply,
+                BuildingStatus.UNDERSTAFFED,0,List.of(),0,0);
         try{
             check(data.getTownRank()==TownRank.HAMLET,"Smith needs earned Hamlet");
             check(data.registerBuilding(building),"Smith fixture workplace registration");
@@ -43,8 +46,14 @@ final class RepairFixture {
             var unassigned=BlacksmithRepairService.quote(player,data,id);
             check(!unassigned.eligible(),"Unassigned smith offered repairs");
             check(TownWorkforceSystem.assign(data,id,building.id())==TownWorkforceSystem.AssignmentResult.ASSIGNED,"Smith assignment");
+            check(data.getBuildingAt(anchor).status()==BuildingStatus.INFRASTRUCTURE_BLOCKED
+                    &&!BlacksmithRepairService.quote(player,data,id).eligible(),"Smith without logistics offered service");
+            check(data.registerBuilding(logistics),"Repair fixture logistics registration");
+            logisticsRegistered=true;
+            TownBuildingService.refreshDerivedValues(data);
             var quote=BlacksmithRepairService.quote(player,data,id);
-            check(quote.eligible()&&quote.cost()>0&&quote.damage()==100,"Smith quote missing");
+            check(quote.eligible()&&quote.cost()>0&&quote.damage()==100,"Smith quote missing: "+quote
+                    +" workplace="+data.getBuildingAt(anchor).status());
             int cost=quote.cost();
             inventory.setStack(1,new ItemStack(coin,cost-1));
             BlacksmithRepairService.repair(player,id,quote.itemId(),quote.damage(),cost);
@@ -72,6 +81,7 @@ final class RepairFixture {
         } finally {
             data.removeResident(smith.getUuid());smith.discard();
             if(registered)data.unregisterBuilding(anchor);
+            if(logisticsRegistered)data.unregisterBuilding(supply);
             for(int i=0;i<before.size();i++)inventory.setStack(i,before.get(i));
             inventory.selectedSlot=selected;
             player.teleport(world,previous.x,previous.y,previous.z,0,0);

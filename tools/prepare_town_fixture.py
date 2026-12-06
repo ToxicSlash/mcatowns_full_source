@@ -152,6 +152,26 @@ def pinned_modernfix():
 
 def main():
     records = [(p, metadata(p)) for p in discover()]
+    # Read only plausible quest provider metadata and archive resources.
+    for path, meta in records:
+        label = (str(meta.get("name", "")) + " " + str(meta.get("id", "")) + " " + path.name).lower()
+        if not meta or not any(word in label for word in ("knight", "quest", "mebahel")):
+            continue
+        with zipfile.ZipFile(path) as archive:
+            matches = [name for name in archive.namelist()
+                       if "great_essence" in name.lower() or "greatessence" in name.lower()]
+            lang_hits = {}
+            for name in archive.namelist():
+                if name.startswith("assets/") and name.endswith("/lang/en_us.json"):
+                    try:
+                        translations = json.loads(archive.read(name))
+                    except (ValueError, UnicodeError):
+                        continue
+                    if isinstance(translations, dict):
+                        lang_hits.update({key: value for key,value in translations.items()
+                                          if isinstance(value,str) and "great essence" in value.lower()})
+            print("TOWN_SPECIALIST_PROVIDER", json.dumps({"id":meta["id"],"version":meta["version"],
+                    "sha256":sha(path),"essence_resources":matches[:50],"essence_lang":lang_hits}))
     modernfix = pinned_modernfix()
     records = [(p, m) for p, m in records if m.get("id") != "modernfix"]
     records.append((modernfix, metadata(modernfix)))

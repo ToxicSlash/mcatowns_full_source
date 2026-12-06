@@ -79,9 +79,11 @@ public final class VillagerRecruitmentService {
             }
         }
         var repair=BlacksmithRepairService.quote(player,data,id);
+        var study=ScholarStudyService.quote(player,data,id);
         ModNetworking.openVillagerTown(player, new VillagerTownView(villager.getUuid(), villager.getDisplayName().getString(),
                 hearts, specialist == null ? "" : specialist.displayName(), introduced, employed, canInvite, cost, research,
-                level, homeTier, workplaceTier,repair.itemId(),repair.damage(),repair.cost(),repair.eligible()));
+                level, homeTier, workplaceTier,repair.itemId(),repair.damage(),repair.cost(),repair.eligible(),
+                study.inputId(),study.outputId(),study.essenceCost(),study.eligible()));
     }
 
     public static void recruit(ServerPlayerEntity player, UUID villagerId) {

@@ -25,13 +25,8 @@ public final class BlacksmithRepairService {
         if(damage<=0||damage>stack.getMaxDamage())return NONE;
         long full=Math.max(1,MCATownsConfig.get().blacksmithFullRepairCost);
         int cost=(int)Math.max(1,(damage*full+stack.getMaxDamage()-1)/stack.getMaxDamage());
-        var work=TownWorkforceSystem.assignedBuilding(data,id);
-        var entity=player.getServerWorld().getEntity(id);
         var currency=TownMoney.feeCoin();
-        boolean usable=work!=null&&"blacksmith".equals(work.type())
-                &&work.status()!=BuildingStatus.NEEDS_INSPECTION&&work.status()!=BuildingStatus.INFRASTRUCTURE_BLOCKED
-                &&TownBuildingService.buildingBoundsLoaded(player.getServerWorld(),work)
-                &&entity instanceof VillagerEntity villager&&VillagerRecruitmentService.canInteract(player,villager)
+        boolean usable=SpecialistServiceAccess.assignedAndNearby(player,data,id,SpecialistType.BLACKSMITH)
                 &&(player.getAbilities().creativeMode||currency!=null&&InventoryHelper.count(player.getInventory(),currency)>=cost);
         return new Quote(Registries.ITEM.getId(stack.getItem()).toString(),damage,cost,usable);
     }

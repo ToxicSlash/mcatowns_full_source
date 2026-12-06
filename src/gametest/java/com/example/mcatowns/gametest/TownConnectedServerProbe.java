@@ -262,6 +262,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     System.out.println("TOWN_CONNECTED_FURNITURE_SCREEN_OK");
                     FurnitureFixture.verifyUpgrade(player,data);
                     RepairFixture.verify(player,data,BASE.add(0,8,-8),feeCoin);
+                    ScholarFixture.verify(player,data,BASE.add(0,8,-8),feeCoin);
                     advance("owner_complete");
                 }
             } catch (Exception e) {
