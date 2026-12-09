@@ -1,0 +1,47 @@
+{
+  "title": {
+    "fallback": "A Roof for the Road"
+  },
+  "summary": {
+    "fallback": "Help this architect settle their affairs before discussing employment in your town."
+  },
+  "dialogue": {
+    "intro": {
+      "fallback": "I've spent too long travelling. I promised to finish one last shelter before I move on. Would you help me gather the materials?"
+    },
+    "return": {
+      "fallback": "Have you brought the supplies we discussed?"
+    },
+    "reward": {
+      "fallback": "That's the last of my work here. Perhaps your town could use an architect."
+    },
+    "done": {
+      "fallback": "I'm ready to discuss a position in your town."
+    }
+  },
+  "goals": [
+    {
+      "id": "supplies_1",
+      "collect": "minecraft:spruce_planks",
+      "amount": 12
+    },
+    {
+      "id": "supplies_2",
+      "collect": "minecraft:bread",
+      "amount": 8
+    },
+    {
+      "id": "supplies_3",
+      "collect": "minecraft:white_wool",
+      "amount": 4
+    },
+    {
+      "id": "return",
+      "return": true,
+      "amount": 1
+    }
+  ],
+  "rewards": {
+    "xp": 0
+  }
+}

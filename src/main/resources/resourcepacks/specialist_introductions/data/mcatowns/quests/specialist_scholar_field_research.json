@@ -1,0 +1,47 @@
+{
+  "title": {
+    "fallback": "Field Research"
+  },
+  "summary": {
+    "fallback": "Help this scholar settle their affairs before discussing employment in your town."
+  },
+  "dialogue": {
+    "intro": {
+      "fallback": "I've been documenting the countryside, but I'm running short of supplies. One last survey, then I'd like to settle somewhere."
+    },
+    "return": {
+      "fallback": "Have you brought the supplies we discussed?"
+    },
+    "reward": {
+      "fallback": "That should finish my survey. Do you have somewhere I could continue my research?"
+    },
+    "done": {
+      "fallback": "I'm ready to discuss a position in your town."
+    }
+  },
+  "goals": [
+    {
+      "id": "supplies_1",
+      "collect": "minecraft:compass",
+      "amount": 1
+    },
+    {
+      "id": "supplies_2",
+      "collect": "minecraft:paper",
+      "amount": 4
+    },
+    {
+      "id": "supplies_3",
+      "collect": "minecraft:bread",
+      "amount": 4
+    },
+    {
+      "id": "return",
+      "return": true,
+      "amount": 1
+    }
+  ],
+  "rewards": {
+    "xp": 0
+  }
+}

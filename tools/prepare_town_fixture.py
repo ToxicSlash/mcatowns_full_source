@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "town-desktop-inputs"
 # Core dependencies already pinned by the existing Loom build.
 BUILTINS = {"minecraft", "java", "fabricloader"}
-OPTIONAL = {"farmersdelight", "farm_and_charm", "bountifulfares", "bountiful", "immersive_weathering", "numismatics", "unloadedactivity", "guardvillagers", "lootintegrations"}
+OPTIONAL = {"farmersdelight", "farm_and_charm", "bountifulfares", "bountiful", "immersive_weathering", "numismatics", "unloadedactivity", "guardvillagers", "lootintegrations", "mebahelrpgrquest"}
 
 FURNITURE = {"handcrafted", "furniture", "immersive_furniture"}
 
@@ -187,9 +187,17 @@ def main():
         raise RuntimeError("Installed Bountiful (not Bountiful Fares) is required for the bounty redemption fixture")
     if "lootintegrations" not in roots:
         raise RuntimeError("Installed Loot Integrations required for temporary Towns loot witness")
+    # The roadmap's native assignment contract is specific to these exact jars.
+    for mod_id, expected in {
+        "mca": "5dc3ee1f2f74221b3b7b73456451bf9a3f0cc87c8378a64233680f051dbc3d19",
+        "mebahelrpgrquest": "73613ca79e5790b844ca8b84bf152aeb87d2d9dd1ba5e8e71ee851313e3f849d",
+    }.items():
+        matches = [(p,m) for p,m in records if m["id"] == mod_id]
+        if not matches or any(sha(p) != expected for p,m in matches):
+            raise RuntimeError("Native specialist contract pin mismatch: " + mod_id)
     if FURNITURE - roots:
         raise RuntimeError("Missing installed furniture providers: " + ", ".join(sorted(FURNITURE - roots)))
-    baseline = resolve_closure(records, roots - {"numismatics", "bountiful", "lootintegrations"} - FURNITURE)
+    baseline = resolve_closure(records, roots - {"numismatics", "bountiful", "lootintegrations", "mebahelrpgrquest"} - FURNITURE)
     chosen = resolve_closure(records, roots)
     if OUT.exists():
         shutil.rmtree(OUT)
@@ -217,6 +225,35 @@ def main():
                     name = prefix + "oak_fancy_bed.json"
                     if name in z.namelist():
                         print("TOWN_FANCY_BED_BLOCKSTATE", z.read(name).decode("utf-8")[:2500])
+    # Preserve exact method descriptors for the next hook implementation.
+    # Bounded provider-only disassembly; no live config or save reads.
+    import subprocess
+    targets = {
+        "mca": ("SpawnQueue.class", "VillagerFactory.class", "MixinProtoChunk.class", "MixinServerWorld.class", "BabyItem.class"),
+        "mebahelrpgrquest": ("QuestManager.class", "QuestEvents.class", "QuestDialogueNetworking.class", "QuestGiver.class", "PlayerQuestProgress.class", "VillagerEntityMixin.class"),
+    }
+    audit = OUT / "specialist-contract"
+    audit.mkdir()
+    for name, src in chosen.items():
+        mid = metadata(src)["id"]
+        if mid not in targets:
+            continue
+        with zipfile.ZipFile(src) as z:
+            names = [n for n in z.namelist() if n.rsplit("/",1)[-1] in targets[mid]]
+        if not names:
+            raise RuntimeError("Missing specialist contract classes: " + mid)
+        for entry in sorted(names):
+            class_name = entry[:-6].replace("/", ".")
+            result = subprocess.run(["javap", "-p", "-s", "-c", "-classpath", str(src), class_name],
+                                    capture_output=True, text=True, timeout=30, check=True)
+            (audit / (class_name + ".txt")).write_text(result.stdout, encoding="utf-8")
+            print("TOWN_SPECIALIST_CONTRACT_CLASS", mid, class_name)
+            # Log signatures of decision-relevant methods for easy review.
+            lines = result.stdout.splitlines()
+            for i, line in enumerate(lines[:-1]):
+                if any(key in line for key in ("parseQuestForValidation(", "getRandomQuest(", "assignRandomQuest(",
+                          "handleClaimReward(", "registerVillagerQuestRoll(", "copyPastaIntensifies(", "build(", "spawn(")):
+                    print("TOWN_SPECIALIST_CONTRACT_METHOD", line.strip(), lines[i+1].strip())
     (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(json.dumps(manifest, indent=2))
     print("TOWN_DESKTOP_INPUTS_READY")

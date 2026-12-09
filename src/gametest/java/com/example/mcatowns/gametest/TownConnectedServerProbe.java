@@ -58,11 +58,13 @@ public final class TownConnectedServerProbe implements ModInitializer {
     private int previousSpecialistChance;
     private int recruitmentCost;
     private ProgressionFixture progression;
+    private final QuestContractFixture questContract = new QuestContractFixture();
 
     @Override public void onInitialize() {
         String path = System.getProperty("town.test.connected");
         if (path == null) return;
         shared = Path.of(path);
+        questContract.register();
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (phase.equals("complete")) return;
             if (phase.equals("owner_complete") || phase.startsWith("visitor_")) {
@@ -81,6 +83,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
             try {
                 if (++age > 900) throw new IllegalStateException("Connected phase timed out: " + phase);
                 var world = player.getServerWorld();
+                questContract.tick(world);
                 var registry = PlayerTownRegistry.get(world);
                 if (phase.isEmpty()) {
                     crown = Registries.ITEM.get(new Identifier("numismatics", "crown"));
@@ -110,6 +113,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     player.getInventory().setStack(2, new ItemStack(feeCoin, 16));
                     player.teleport(world, BASE.getX() + .5, BASE.getY(), BASE.getZ() + .5, 0, 0);
                     require(registry.getOwnedTown(player.getUuid()).isEmpty(), "Expected fresh owner");
+                    questContract.start(world, BASE.add(6,0,2));
                     advance("deny");
                     return;
                 }
@@ -264,6 +268,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     RepairFixture.verify(player,data,BASE.add(0,8,-8),feeCoin);
                     ScholarFixture.verify(player,data,BASE.add(0,8,-8),feeCoin);
                     TownLootFixture.verify(player,BASE.add(0,8,-8));
+                    questContract.requireComplete();
                     advance("owner_complete");
                 }
             } catch (Exception e) {
