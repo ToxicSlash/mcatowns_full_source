@@ -81,6 +81,14 @@ final class QuestContractFixture {
             var manager=type.getField("INSTANCE").get(null);
             var parser=type.getMethod("parseQuestForValidation",net.minecraft.util.Identifier.class,com.google.gson.JsonObject.class);
             var lookup=type.getMethod("getQuest",net.minecraft.util.Identifier.class);
+            var constructor=type.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            var isolated=constructor.newInstance(); // test only: never mutate the live singleton
+            var definitionType=Class.forName("net.mebahelrpgrquest.quest.QuestDefinition");
+            var insert=type.getMethod("putSyncedQuest",definitionType);
+            var random=type.getMethod("getRandomQuest",net.minecraft.util.math.random.Random.class);
+            var ordinaryId=new net.minecraft.util.Identifier("mcatowns","ci_ordinary_control");
+            Object ordinary=null;
             for(var choice:SpecialistIntroductionCatalog.choices()){
                 var id=new net.minecraft.util.Identifier(choice.questId());
                 try(var stream=SpecialistIntroductionCatalog.class.getClassLoader().getResourceAsStream(SpecialistIntroductionCatalog.RESOURCE_ROOT+id.getPath()+".json")){
@@ -121,9 +129,28 @@ final class QuestContractFixture {
                             ||(boolean)dc.getMethod("hasThreatTarget").invoke(definition)
                             ||(boolean)dc.getMethod("hasNextQuest").invoke(definition))
                         throw new IllegalStateException("Unexpected quest side effect "+id);
+                    insert.invoke(isolated,definition);
+                    if(lookup.invoke(isolated,id)!=definition)throw new IllegalStateException("Explicit specialist lookup lost "+id);
+                    if(ordinary==null)ordinary=parser.invoke(isolated,ordinaryId,json);
                     System.out.println("TOWN_NATIVE_QUEST_PARSE "+id+" goals="+objectives.size());
                 }catch(java.io.IOException e){throw new IllegalStateException(e);}
             }
+            var rng=net.minecraft.util.math.random.Random.create(227L);
+            if(((Optional<?>)random.invoke(isolated,rng)).isPresent())throw new IllegalStateException("Specialist-only registry leaked ordinary random assignment");
+            insert.invoke(isolated,ordinary);
+            // Deterministically enumerate all possible random indices via an observing RNG proxy.
+            final int[] calls={0};
+            var single=(net.minecraft.util.math.random.Random)java.lang.reflect.Proxy.newProxyInstance(
+                    net.minecraft.util.math.random.Random.class.getClassLoader(),new Class<?>[]{net.minecraft.util.math.random.Random.class},
+                    (proxy,method,args)->{
+                        if(args==null||args.length!=1||!(args[0] instanceof Integer bound)||method.getReturnType()!=int.class||bound!=1)
+                            throw new IllegalStateException("Expected exactly one ordinary pool entry: "+method+" "+java.util.Arrays.toString(args));
+                        calls[0]++;return 0;
+                    });
+            var result=(Optional<?>)random.invoke(isolated,single);
+            if(result.orElse(null)!=ordinary||calls[0]!=1)throw new IllegalStateException("Ordinary control lost or wrong random call count");
+            if(lookup.invoke(manager,ordinaryId)!=null)throw new IllegalStateException("Isolated probe leaked into singleton");
+            System.out.println("TOWN_NATIVE_QUEST_POOL_ISOLATION_OK");
             for(var method:type.getDeclaredMethods())
                 if(method.getName().equals("parseQuestForValidation")||method.getName().equals("getRandomQuest"))
                     System.out.println("TOWN_NATIVE_QUEST_METHOD "+method.toGenericString());

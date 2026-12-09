@@ -12,7 +12,8 @@
     "BountifulBoardGenerationMixin",
     "BountifulBoardUseMixin",
     "BountifulDecreeAvailabilityMixin",
-    "McaVillagerFactoryOriginMixin"
+    "McaVillagerFactoryOriginMixin",
+    "MebahelQuestPoolMixin"
   ],
   "injectors": {
     "defaultRequire": 0

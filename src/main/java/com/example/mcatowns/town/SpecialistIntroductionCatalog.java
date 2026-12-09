@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.SplittableRandom;
 import java.util.UUID;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Pure one-roll policy. The origin/conversion owner must persist even a
  * negative result before invoking this again. Never infer origin from location. */
@@ -17,9 +19,9 @@ public final class SpecialistIntroductionCatalog {
         List.of(new Choice(SpecialistType.BLACKSMITH, "mcatowns:specialist_blacksmith_last_contract"), new Choice(SpecialistType.BLACKSMITH, "mcatowns:specialist_blacksmith_cold_forge"), new Choice(SpecialistType.BLACKSMITH, "mcatowns:specialist_blacksmith_broken_tools")),
         List.of(new Choice(SpecialistType.SCHOLAR, "mcatowns:specialist_scholar_scattered_notes"), new Choice(SpecialistType.SCHOLAR, "mcatowns:specialist_scholar_field_research"), new Choice(SpecialistType.SCHOLAR, "mcatowns:specialist_scholar_forgotten_history"))
     );
-    public static List<Choice> choices() {
-        return ROLES.stream().flatMap(List::stream).toList();
-    }
+    private static final List<Choice> CHOICES = ROLES.stream().flatMap(List::stream).toList();
+    private static final Set<String> IDS = CHOICES.stream().map(Choice::questId).collect(Collectors.toUnmodifiableSet());
+    public static List<Choice> choices() { return CHOICES; }
     public static Optional<Choice> choose(Origin origin, UUID originalId, int chancePercent) {
         if (origin != Origin.WILD || originalId == null || chancePercent <= 0) return Optional.empty();
         long seed = originalId.getMostSignificantBits() ^ Long.rotateLeft(originalId.getLeastSignificantBits(), 29);
@@ -29,6 +31,6 @@ public final class SpecialistIntroductionCatalog {
         return Optional.of(group.get(rng.nextInt(group.size())));
     }
     public static boolean contains(String id) {
-        return choices().stream().anyMatch(choice -> choice.questId().equals(id));
+        return id != null && IDS.contains(id);
     }
 }
