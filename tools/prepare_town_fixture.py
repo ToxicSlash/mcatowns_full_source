@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "town-desktop-inputs"
 # Core dependencies already pinned by the existing Loom build.
 BUILTINS = {"minecraft", "java", "fabricloader"}
-OPTIONAL = {"farmersdelight", "farm_and_charm", "bountifulfares", "bountiful", "immersive_weathering", "numismatics", "unloadedactivity", "guardvillagers"}
+OPTIONAL = {"farmersdelight", "farm_and_charm", "bountifulfares", "bountiful", "immersive_weathering", "numismatics", "unloadedactivity", "guardvillagers", "lootintegrations"}
 
 FURNITURE = {"handcrafted", "furniture", "immersive_furniture"}
 
@@ -185,9 +185,11 @@ def main():
     # Numismatics and Bountiful provider closure from the installed pack.
     if "bountiful" not in roots:
         raise RuntimeError("Installed Bountiful (not Bountiful Fares) is required for the bounty redemption fixture")
+    if "lootintegrations" not in roots:
+        raise RuntimeError("Installed Loot Integrations required for temporary Towns loot witness")
     if FURNITURE - roots:
         raise RuntimeError("Missing installed furniture providers: " + ", ".join(sorted(FURNITURE - roots)))
-    baseline = resolve_closure(records, roots - {"numismatics", "bountiful"} - FURNITURE)
+    baseline = resolve_closure(records, roots - {"numismatics", "bountiful", "lootintegrations"} - FURNITURE)
     chosen = resolve_closure(records, roots)
     if OUT.exists():
         shutil.rmtree(OUT)

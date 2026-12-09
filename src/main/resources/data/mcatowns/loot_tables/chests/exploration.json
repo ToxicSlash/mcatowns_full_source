@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "mcatowns:ancient_manuscript",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "mcatowns:ancient_trinket",
+          "weight": 3
+        },
+        {
+          "type": "minecraft:item",
+          "name": "mcatowns:ancient_artifact",
+          "weight": 1
+        },
+        {
+          "type": "minecraft:item",
+          "name": "mcatowns:blueprint_scrap",
+          "weight": 3
+        }
+      ]
+    }
+  ]
+}

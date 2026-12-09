@@ -1,0 +1,9 @@
+{
+  "loot_table": "mcatowns:chests/exploration",
+  "max_result_itemcount": 27,
+  "integrated_loot_tables": {
+    "minecraft:chests/simple_dungeon": 1,
+    "minecraft:chests/abandoned_mineshaft": 1,
+    "minecraft:chests/stronghold_library": 1
+  }
+}
