@@ -11,7 +11,8 @@
     "BountifulBoardCompletionMixin",
     "BountifulBoardGenerationMixin",
     "BountifulBoardUseMixin",
-    "BountifulDecreeAvailabilityMixin"
+    "BountifulDecreeAvailabilityMixin",
+    "McaVillagerFactoryOriginMixin"
   ],
   "injectors": {
     "defaultRequire": 0

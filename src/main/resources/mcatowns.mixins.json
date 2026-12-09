@@ -9,5 +9,11 @@
   ],
   "injectors": {
     "defaultRequire": 1
-  }
+  },
+  "mixins": [
+    "VillagerOriginMixin",
+    "StructureOriginMixin",
+    "ChunkRegionOriginMixin",
+    "ServerWorldOriginMixin"
+  ]
 }

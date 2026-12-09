@@ -1,6 +1,10 @@
 package com.example.mcatowns.gametest;
 
 import com.example.mcatowns.config.MCATownsConfig;
+import com.example.mcatowns.town.SpecialistOrigin;
+import com.example.mcatowns.town.SpecialistIntroductionCatalog;
+import net.minecraft.entity.SpawnReason;
+import net.minecraft.nbt.NbtCompound;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.entity.EntityType;
@@ -24,7 +28,7 @@ final class QuestContractFixture {
         ServerEntityEvents.ENTITY_LOAD.register((entity,w)->{
             if(world!=w||complete||pos==null||!(entity instanceof VillagerEntity)
                     ||entity.getBlockPos().getSquaredDistance(pos)>256)return;
-            if(atLoad.size()<32)atLoad.put(entity.getUuid(),"type="+entity.getType()+" tagged="+entity.getCommandTags().contains(TAG)+" "+quest(entity));
+            if(atLoad.size()<32)atLoad.put(entity.getUuid(),"type="+entity.getType()+" tagged="+entity.getCommandTags().contains(TAG)+" origin="+SpecialistOrigin.get(entity)+" "+quest(entity));
         });
     }
     void start(ServerWorld w,BlockPos p) {
@@ -32,6 +36,20 @@ final class QuestContractFixture {
             throw new IllegalStateException("Pinned native quest provider absent");
         try{
             var type=Class.forName("net.mebahelrpgrquest.quest.QuestManager");
+            var manager=type.getField("INSTANCE").get(null);
+            var parser=type.getMethod("parseQuestForValidation",net.minecraft.util.Identifier.class,com.google.gson.JsonObject.class);
+            var lookup=type.getMethod("getQuest",net.minecraft.util.Identifier.class);
+            for(var choice:SpecialistIntroductionCatalog.choices()){
+                var id=new net.minecraft.util.Identifier(choice.questId());
+                try(var stream=SpecialistIntroductionCatalog.class.getClassLoader().getResourceAsStream(SpecialistIntroductionCatalog.RESOURCE_ROOT+id.getPath()+".json")){
+                    if(stream==null)throw new IllegalStateException("Missing quest "+id);
+                    var json=com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+                    var definition=parser.invoke(manager,id,json);
+                    if(definition==null||!id.equals(definition.getClass().getMethod("id").invoke(definition))||lookup.invoke(manager,id)!=null)
+                        throw new IllegalStateException("Quest parser or inactive definition mismatch "+id);
+                    System.out.println("TOWN_NATIVE_QUEST_PARSE "+id);
+                }catch(java.io.IOException e){throw new IllegalStateException(e);}
+            }
             for(var method:type.getDeclaredMethods())
                 if(method.getName().equals("parseQuestForValidation")||method.getName().equals("getRandomQuest"))
                     System.out.println("TOWN_NATIVE_QUEST_METHOD "+method.toGenericString());
@@ -44,7 +62,10 @@ final class QuestContractFixture {
         villager.setBreedingAge(0);villager.setAiDisabled(true);villager.setPersistent();
         villager.addCommandTag(TAG);
         villager.refreshPositionAndAngles(p.getX()+.5,p.getY(),p.getZ()+.5,0,0);
+        villager.initialize(w,w.getLocalDifficulty(p),SpawnReason.NATURAL,null,null);
         source=villager.getUuid();
+        var origin=SpecialistOrigin.get(villager);
+        if(origin==null||origin.origin()!=SpecialistIntroductionCatalog.Origin.WILD||!source.equals(origin.sourceId()))throw new IllegalStateException("Vanilla natural source not recorded: "+origin);
         System.out.println("TOWN_CONVERSION_SOURCE "+source+" spawnReturn="+w.spawnEntity(villager));
     }
     void tick(ServerWorld w){
@@ -57,6 +78,14 @@ final class QuestContractFixture {
         if(converted.getUuid().equals(source)||!net.minecraft.registry.Registries.ENTITY_TYPE.getId(converted.getType()).getNamespace().equals("mca"))return;
         String load=atLoad.get(converted.getUuid());
         if(load==null)throw new IllegalStateException("No ENTITY_LOAD observation for converted villager");
+        var origin=SpecialistOrigin.get(converted);
+        if(origin==null||origin.origin()!=SpecialistIntroductionCatalog.Origin.WILD||!source.equals(origin.sourceId())||!load.contains("sourceId="+source))throw new IllegalStateException("Origin not transferred before ENTITY_LOAD: "+load+" now="+origin);
+        var saved=converted.writeNbt(new NbtCompound());
+        var restored=converted.getType().create(w);
+        if(restored==null)throw new IllegalStateException("Cannot create NBT roundtrip villager");
+        restored.readNbt(saved);
+        if(!origin.equals(SpecialistOrigin.get(restored)))throw new IllegalStateException("Origin NBT roundtrip mismatch");
+        restored.discard();
         System.out.println("TOWN_CONVERSION_OBSERVED source="+source+" result="+converted.getUuid()+" load={"+load+"} after={"+quest(converted)+"}");
         converted.discard();
         MCATownsConfig.get().specialistChancePercent=oldChance;

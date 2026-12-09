@@ -24,7 +24,7 @@ public final class QuestIntegration {
     }
 
     public static boolean introductionsComplete(ServerPlayerEntity player, UUID villagerId) {
-        if (!FabricLoader.getInstance().isModLoaded("mebahelrpgrquest")) return true;
+        if (!FabricLoader.getInstance().isModLoaded("mebahelrpgrquest")) return false;
         try {
             Object progress = invoke(player, "mebahelrpgrquest$getQuestFromGiver", new Class<?>[]{UUID.class}, villagerId);
             if (progress == null) return false;

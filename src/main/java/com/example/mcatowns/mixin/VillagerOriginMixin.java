@@ -1,0 +1,32 @@
+package com.example.mcatowns.mixin;
+
+import com.example.mcatowns.town.SpecialistOrigin;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityData;
+import net.minecraft.entity.SpawnReason;
+import net.minecraft.entity.passive.VillagerEntity;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.world.LocalDifficulty;
+import net.minecraft.world.ServerWorldAccess;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(value=VillagerEntity.class,priority=1100)
+abstract class VillagerOriginMixin implements SpecialistOrigin.Access {
+    @Unique private SpecialistOrigin.Evidence mcatowns$origin;
+    @Override public SpecialistOrigin.Evidence mcatowns$getOrigin(){return mcatowns$origin;}
+    @Override public void mcatowns$setOrigin(SpecialistOrigin.Evidence value){mcatowns$origin=value;}
+    @Inject(method="initialize",at=@At("HEAD"))
+    private void mcatowns$initialize(ServerWorldAccess world,LocalDifficulty difficulty,SpawnReason reason,
+            EntityData data,NbtCompound nbt,CallbackInfoReturnable<EntityData> cir){
+        SpecialistOrigin.initialize((Entity)(Object)this,reason);
+    }
+    @Inject(method="writeCustomDataToNbt",at=@At("RETURN"))
+    private void mcatowns$save(NbtCompound nbt,CallbackInfo ci){SpecialistOrigin.write(nbt,mcatowns$origin);}
+    @Inject(method="readCustomDataFromNbt",at=@At("RETURN"))
+    private void mcatowns$load(NbtCompound nbt,CallbackInfo ci){mcatowns$origin=SpecialistOrigin.read(nbt);}
+}
