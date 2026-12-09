@@ -1,6 +1,7 @@
 package com.example.mcatowns.mixin;
 
 import com.example.mcatowns.town.SpecialistOrigin;
+import com.example.mcatowns.town.SpecialistCandidate;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.SpawnReason;
@@ -16,8 +17,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value=VillagerEntity.class,priority=1100)
-abstract class VillagerOriginMixin implements SpecialistOrigin.Access {
+abstract class VillagerOriginMixin implements SpecialistOrigin.Access, SpecialistCandidate.Access {
     @Unique private SpecialistOrigin.Evidence mcatowns$origin;
+    @Unique private SpecialistCandidate.Decision mcatowns$decision;
+    @Override public SpecialistCandidate.Decision mcatowns$getDecision(){return mcatowns$decision;}
+    @Override public void mcatowns$setDecision(SpecialistCandidate.Decision value){mcatowns$decision=value;}
     @Override public SpecialistOrigin.Evidence mcatowns$getOrigin(){return mcatowns$origin;}
     @Override public void mcatowns$setOrigin(SpecialistOrigin.Evidence value){mcatowns$origin=value;}
     @Inject(method="initialize",at=@At("HEAD"))
@@ -26,7 +30,7 @@ abstract class VillagerOriginMixin implements SpecialistOrigin.Access {
         SpecialistOrigin.initialize((Entity)(Object)this,reason);
     }
     @Inject(method="writeCustomDataToNbt",at=@At("RETURN"))
-    private void mcatowns$save(NbtCompound nbt,CallbackInfo ci){SpecialistOrigin.write(nbt,mcatowns$origin);}
+    private void mcatowns$save(NbtCompound nbt,CallbackInfo ci){SpecialistOrigin.write(nbt,mcatowns$origin);SpecialistCandidate.write(nbt,mcatowns$decision);}
     @Inject(method="readCustomDataFromNbt",at=@At("RETURN"))
-    private void mcatowns$load(NbtCompound nbt,CallbackInfo ci){mcatowns$origin=SpecialistOrigin.read(nbt);}
+    private void mcatowns$load(NbtCompound nbt,CallbackInfo ci){mcatowns$origin=SpecialistOrigin.read(nbt);mcatowns$decision=SpecialistCandidate.read(nbt,mcatowns$origin);}
 }

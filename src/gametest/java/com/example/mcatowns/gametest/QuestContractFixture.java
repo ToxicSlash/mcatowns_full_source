@@ -2,6 +2,7 @@ package com.example.mcatowns.gametest;
 
 import com.example.mcatowns.config.MCATownsConfig;
 import com.example.mcatowns.town.SpecialistOrigin;
+import com.example.mcatowns.town.SpecialistCandidate;
 import com.example.mcatowns.town.SpecialistIntroductionCatalog;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.nbt.NbtCompound;
@@ -60,11 +61,19 @@ final class QuestContractFixture {
         if(load==null)throw new IllegalStateException("No ENTITY_LOAD observation for converted villager");
         var origin=SpecialistOrigin.get(converted);
         if(origin==null||origin.origin()!=SpecialistIntroductionCatalog.Origin.WILD||!source.equals(origin.sourceId())||!load.contains("sourceId="+source))throw new IllegalStateException("Origin not transferred before ENTITY_LOAD: "+load+" now="+origin);
+        // Catalogue is still inactive in production. Exercise persisted negative
+        // and positive decisions on disposable copies, not native quest claims.
+        if(SpecialistCandidate.get(converted)!=null)throw new IllegalStateException("Inactive pack created a candidate");
+        var negative=SpecialistCandidate.chooseOnce(converted,0);
+        if(negative==null||negative.choice()!=null||SpecialistCandidate.chooseOnce(converted,100)!=negative)
+            throw new IllegalStateException("Negative roll changed after config change");
         var saved=converted.writeNbt(new NbtCompound());
         var restored=converted.getType().create(w);
         if(restored==null)throw new IllegalStateException("Cannot create NBT roundtrip villager");
         restored.readNbt(saved);
         if(!origin.equals(SpecialistOrigin.get(restored)))throw new IllegalStateException("Origin NBT roundtrip mismatch");
+        if(!negative.equals(SpecialistCandidate.get(restored))||!negative.equals(SpecialistCandidate.chooseOnce(restored,100)))
+            throw new IllegalStateException("Negative roll lost on reload");
         restored.discard();
         System.out.println("TOWN_CONVERSION_OBSERVED source="+source+" result="+converted.getUuid()+" load={"+load+"} after={"+quest(converted)+"}");
         converted.discard();

@@ -16,6 +16,7 @@ public final class SpecialistQuestPool {
             catch(NoSuchMethodException e){throw new IllegalStateException("Pinned quest definition id missing",e);}
         }
     };
+    public static boolean supported(){return SUPPORTED;}
     public static boolean reserved(Object definition){
         if(!SUPPORTED||definition==null)return false;
         try{

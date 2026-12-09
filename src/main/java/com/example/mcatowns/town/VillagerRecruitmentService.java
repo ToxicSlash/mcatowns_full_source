@@ -29,12 +29,13 @@ public final class VillagerRecruitmentService {
         UUID id = villager.getUuid();
         boolean employed = data.getResidents().contains(id);
         SpecialistType specialist = employed ? SpecialistType.fromId(data.getSpecialists().get(id))
-                : TownSpecialistRegistry.get(player.getServerWorld()).get(id).orElse(null);
+                : pendingRole(player,villager);
         boolean introduced = employed || specialist == null || QuestIntegration.introductionsComplete(player, id);
         int hearts = MCAIntegration.getHearts(player, villager);
         int cost = specialist == null ? MCATownsConfig.get().residentRecruitmentCost
                 : MCATownsConfig.get().specialistRecruitmentCost;
-        boolean canInvite = canRecruit(data, id, specialist, hearts, introduced)
+        // Specialist registration requires the future invitation/arrival transaction (Batch B).
+        boolean canInvite = specialist == null && canRecruit(data, id, specialist, hearts, introduced)
                 && MCAIntegration.supportsRecruitment(villager)
                 && !alreadyResidentElsewhere(player, town, id)
                 && findHome(player, data, villager) != null
@@ -92,7 +93,11 @@ public final class VillagerRecruitmentService {
         TownContext town = PlayerTownRegistry.get(player.getServerWorld()).getOwnedTown(player.getUuid()).orElse(null);
         if (town == null) return;
         TownSavedData data = TownSavedData.get(player.getServerWorld(), town.townId());
-        SpecialistType specialist = TownSpecialistRegistry.get(player.getServerWorld()).get(villagerId).orElse(null);
+        SpecialistType specialist = pendingRole(player,villager);
+        if(specialist!=null){
+            player.sendMessage(Text.translatable("text.mcatowns.recruitment_requirements_missing"),true);
+            return;
+        }
         int hearts = MCAIntegration.getHearts(player, villager);
         int cost = specialist == null ? MCATownsConfig.get().residentRecruitmentCost
                 : MCATownsConfig.get().specialistRecruitmentCost;
@@ -122,6 +127,12 @@ public final class VillagerRecruitmentService {
         TownWorkforceSystem.refresh(data);
         com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(player.getServerWorld(), town, data);
         player.sendMessage(Text.translatable("text.mcatowns.villager_recruited", villager.getDisplayName()), false);
+    }
+
+    private static SpecialistType pendingRole(ServerPlayerEntity player,VillagerEntity villager){
+        var decision=SpecialistCandidate.get(villager);
+        if(decision!=null&&decision.choice()!=null)return decision.choice().role();
+        return TownSpecialistRegistry.get(player.getServerWorld()).get(villager.getUuid()).orElse(null);
     }
 
     static boolean canInteract(ServerPlayerEntity player, VillagerEntity villager) {

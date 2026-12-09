@@ -1,14 +1,9 @@
 package com.example.mcatowns.town;
 
-import com.example.mcatowns.config.MCATownsConfig;
-import com.example.mcatowns.integration.QuestIntegration;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.passive.VillagerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.server.world.ServerWorld;
-import net.minecraft.village.VillagerProfession;
 import net.minecraft.world.PersistentState;
 
 import java.util.HashMap;
@@ -49,24 +44,6 @@ public class TownSpecialistRegistry extends PersistentState {
         });
         nbt.put("Candidates", list);
         return nbt;
-    }
-
-    public void inspect(Entity entity) {
-        if (!(entity instanceof VillagerEntity villager) || villager.isBaby()
-                || !com.example.mcatowns.integration.MCAIntegration.supportsRecruitment(villager)) return;
-        if (villager.getVillagerData().getProfession() != VillagerProfession.NONE) {
-            remove(entity.getUuid());
-            return;
-        }
-        if (candidates.containsKey(entity.getUuid())) return;
-        int chance = MCATownsConfig.get().specialistChancePercent;
-        int roll = Math.floorMod(entity.getUuid().hashCode(), 100);
-        if (roll >= chance) return;
-        SpecialistType[] types = SpecialistType.values();
-        SpecialistType type = types[Math.floorMod(entity.getUuid().hashCode() / 100, types.length)];
-        candidates.put(entity.getUuid(), type);
-        markDirty();
-        QuestIntegration.assignIntroductions(entity);
     }
 
     public void remove(UUID id) {

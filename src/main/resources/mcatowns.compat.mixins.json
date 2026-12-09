@@ -13,7 +13,9 @@
     "BountifulBoardUseMixin",
     "BountifulDecreeAvailabilityMixin",
     "McaVillagerFactoryOriginMixin",
-    "MebahelQuestPoolMixin"
+    "MebahelQuestPoolMixin",
+    "MebahelSpecialistAssignmentMixin",
+    "MebahelSpecialistClaimMixin"
   ],
   "injectors": {
     "defaultRequire": 0
