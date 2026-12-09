@@ -1,44 +1,36 @@
 {
-  "title": {
-    "fallback": "The Last Contract"
-  },
-  "summary": {
-    "fallback": "Help this blacksmith settle their affairs before discussing employment in your town."
-  },
+  "title": "The Last Contract",
+  "summary": "Help this blacksmith settle their affairs before discussing employment in your town.",
   "dialogue": {
-    "intro": {
-      "fallback": "I was a master smith once. I retired to travel, but I still owe someone a final order and need provisions for the journey. Help me settle it, and I'd consider taking up the hammer in your town."
-    },
-    "return": {
-      "fallback": "Have you brought the supplies we discussed?"
-    },
-    "reward": {
-      "fallback": "At last, my obligations are settled. If you have room for a smith, I'll gladly work with you."
-    },
-    "done": {
-      "fallback": "I'm ready to discuss a position in your town."
-    }
+    "intro": "I was a master smith once. I retired to travel, but I still owe someone a final order and need provisions for the journey. Help me settle it, and I'd consider taking up the hammer in your town.",
+    "return": "Have you brought the supplies we discussed?",
+    "reward": "At last, my obligations are settled. If you have room for a smith, I'll gladly work with you.",
+    "done": "I'm ready to discuss a position in your town."
   },
   "goals": [
     {
       "id": "supplies_1",
       "collect": "minecraft:iron_ingot",
-      "amount": 6
+      "amount": 6,
+      "mandatory": true
     },
     {
       "id": "supplies_2",
       "collect": "minecraft:coal",
-      "amount": 8
+      "amount": 8,
+      "mandatory": true
     },
     {
       "id": "supplies_3",
       "collect": "minecraft:bread",
-      "amount": 6
+      "amount": 6,
+      "mandatory": true
     },
     {
       "id": "return",
       "return": true,
-      "amount": 1
+      "amount": 1,
+      "mandatory": true
     }
   ],
   "rewards": {

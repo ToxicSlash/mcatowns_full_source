@@ -1,44 +1,36 @@
 {
-  "title": {
-    "fallback": "A Cold Forge"
-  },
-  "summary": {
-    "fallback": "Help this blacksmith settle their affairs before discussing employment in your town."
-  },
+  "title": "A Cold Forge",
+  "summary": "Help this blacksmith settle their affairs before discussing employment in your town.",
   "dialogue": {
-    "intro": {
-      "fallback": "My old forge was abandoned. I need enough material to get the equipment in working order before I can take another position."
-    },
-    "return": {
-      "fallback": "Have you brought the supplies we discussed?"
-    },
-    "reward": {
-      "fallback": "You've given me a fresh start. I can put these skills to good use in your town."
-    },
-    "done": {
-      "fallback": "I'm ready to discuss a position in your town."
-    }
+    "intro": "My old forge was abandoned. I need enough material to get the equipment in working order before I can take another position.",
+    "return": "Have you brought the supplies we discussed?",
+    "reward": "You've given me a fresh start. I can put these skills to good use in your town.",
+    "done": "I'm ready to discuss a position in your town."
   },
   "goals": [
     {
       "id": "supplies_1",
       "collect": "minecraft:iron_ingot",
-      "amount": 4
+      "amount": 4,
+      "mandatory": true
     },
     {
       "id": "supplies_2",
       "collect": "minecraft:furnace",
-      "amount": 1
+      "amount": 1,
+      "mandatory": true
     },
     {
       "id": "supplies_3",
       "collect": "minecraft:charcoal",
-      "amount": 8
+      "amount": 8,
+      "mandatory": true
     },
     {
       "id": "return",
       "return": true,
-      "amount": 1
+      "amount": 1,
+      "mandatory": true
     }
   ],
   "rewards": {

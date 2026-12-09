@@ -1,44 +1,36 @@
 {
-  "title": {
-    "fallback": "Tools of the Trade"
-  },
-  "summary": {
-    "fallback": "Help this blacksmith settle their affairs before discussing employment in your town."
-  },
+  "title": "Tools of the Trade",
+  "summary": "Help this blacksmith settle their affairs before discussing employment in your town.",
   "dialogue": {
-    "intro": {
-      "fallback": "I've been travelling with worn-out tools. It's hard to look for work when I can't even keep my own equipment in order."
-    },
-    "return": {
-      "fallback": "Have you brought the supplies we discussed?"
-    },
-    "reward": {
-      "fallback": "I'm ready to travel again. Let me know if your town needs a blacksmith."
-    },
-    "done": {
-      "fallback": "I'm ready to discuss a position in your town."
-    }
+    "intro": "I've been travelling with worn-out tools. It's hard to look for work when I can't even keep my own equipment in order.",
+    "return": "Have you brought the supplies we discussed?",
+    "reward": "I'm ready to travel again. Let me know if your town needs a blacksmith.",
+    "done": "I'm ready to discuss a position in your town."
   },
   "goals": [
     {
       "id": "supplies_1",
       "collect": "minecraft:iron_ingot",
-      "amount": 2
+      "amount": 2,
+      "mandatory": true
     },
     {
       "id": "supplies_2",
       "collect": "minecraft:iron_pickaxe",
-      "amount": 1
+      "amount": 1,
+      "mandatory": true
     },
     {
       "id": "supplies_3",
       "collect": "minecraft:bread",
-      "amount": 4
+      "amount": 4,
+      "mandatory": true
     },
     {
       "id": "return",
       "return": true,
-      "amount": 1
+      "amount": 1,
+      "mandatory": true
     }
   ],
   "rewards": {

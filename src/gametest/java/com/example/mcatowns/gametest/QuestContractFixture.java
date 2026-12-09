@@ -34,26 +34,6 @@ final class QuestContractFixture {
     void start(ServerWorld w,BlockPos p) {
         if(!FabricLoader.getInstance().isModLoaded("mebahelrpgrquest"))
             throw new IllegalStateException("Pinned native quest provider absent");
-        try{
-            var type=Class.forName("net.mebahelrpgrquest.quest.QuestManager");
-            var manager=type.getField("INSTANCE").get(null);
-            var parser=type.getMethod("parseQuestForValidation",net.minecraft.util.Identifier.class,com.google.gson.JsonObject.class);
-            var lookup=type.getMethod("getQuest",net.minecraft.util.Identifier.class);
-            for(var choice:SpecialistIntroductionCatalog.choices()){
-                var id=new net.minecraft.util.Identifier(choice.questId());
-                try(var stream=SpecialistIntroductionCatalog.class.getClassLoader().getResourceAsStream(SpecialistIntroductionCatalog.RESOURCE_ROOT+id.getPath()+".json")){
-                    if(stream==null)throw new IllegalStateException("Missing quest "+id);
-                    var json=com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
-                    var definition=parser.invoke(manager,id,json);
-                    if(definition==null||!id.equals(definition.getClass().getMethod("id").invoke(definition))||lookup.invoke(manager,id)!=null)
-                        throw new IllegalStateException("Quest parser or inactive definition mismatch "+id);
-                    System.out.println("TOWN_NATIVE_QUEST_PARSE "+id);
-                }catch(java.io.IOException e){throw new IllegalStateException(e);}
-            }
-            for(var method:type.getDeclaredMethods())
-                if(method.getName().equals("parseQuestForValidation")||method.getName().equals("getRandomQuest"))
-                    System.out.println("TOWN_NATIVE_QUEST_METHOD "+method.toGenericString());
-        }catch(ReflectiveOperationException e){throw new IllegalStateException("Native quest manager contract unavailable",e);}
         world=w;pos=p;
         oldChance=MCATownsConfig.get().specialistChancePercent;
         MCATownsConfig.get().specialistChancePercent=0;
@@ -89,8 +69,65 @@ final class QuestContractFixture {
         System.out.println("TOWN_CONVERSION_OBSERVED source="+source+" result="+converted.getUuid()+" load={"+load+"} after={"+quest(converted)+"}");
         converted.discard();
         MCATownsConfig.get().specialistChancePercent=oldChance;
-        atLoad.clear();complete=true;
+        atLoad.clear();
+        System.out.println("TOWN_CONNECTED_ORIGIN_TRANSFER_OK");
+        validateQuestDefinitions();
+        complete=true;
         System.out.println("TOWN_CONNECTED_QUEST_CONTRACT_OK");
+    }
+    private static void validateQuestDefinitions(){
+        try{
+            var type=Class.forName("net.mebahelrpgrquest.quest.QuestManager");
+            var manager=type.getField("INSTANCE").get(null);
+            var parser=type.getMethod("parseQuestForValidation",net.minecraft.util.Identifier.class,com.google.gson.JsonObject.class);
+            var lookup=type.getMethod("getQuest",net.minecraft.util.Identifier.class);
+            for(var choice:SpecialistIntroductionCatalog.choices()){
+                var id=new net.minecraft.util.Identifier(choice.questId());
+                try(var stream=SpecialistIntroductionCatalog.class.getClassLoader().getResourceAsStream(SpecialistIntroductionCatalog.RESOURCE_ROOT+id.getPath()+".json")){
+                    if(stream==null)throw new IllegalStateException("Missing quest "+id);
+                    var json=com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+                    var definition=parser.invoke(manager,id,json);
+                    if(definition==null||!id.equals(definition.getClass().getMethod("id").invoke(definition))||lookup.invoke(manager,id)!=null)
+                        throw new IllegalStateException("Quest parser or inactive definition mismatch "+id);
+                    var objectives=(java.util.List<?>)definition.getClass().getMethod("allObjectives").invoke(definition);
+                    var expected=json.getAsJsonArray("goals");
+                    if(objectives.size()!=expected.size())throw new IllegalStateException("Dropped/extra goal "+id);
+                    var byId=new java.util.HashMap<String,Object>();
+                    for(var objective:objectives){
+                        var oc=objective.getClass();
+                        if(byId.put((String)oc.getMethod("getId").invoke(objective),objective)!=null)
+                            throw new IllegalStateException("Duplicate parsed goal "+id);
+                    }
+                    for(var element:expected){
+                        var goal=element.getAsJsonObject();
+                        var objective=byId.get(goal.get("id").getAsString());
+                        if(objective==null)throw new IllegalStateException("Missing parsed goal "+id+" "+goal);
+                        var oc=objective.getClass();
+                        if(!(boolean)oc.getMethod("isMandatory").invoke(objective)
+                                ||(int)oc.getMethod("getAmount").invoke(objective)!=goal.get("amount").getAsInt())
+                            throw new IllegalStateException("Goal count or mandatory mismatch "+id+" "+goal);
+                        if(goal.has("collect")){
+                            var item=new net.minecraft.util.Identifier(goal.get("collect").getAsString());
+                            if(!(boolean)oc.getMethod("isCollectItemObjective").invoke(objective)
+                                    ||!item.equals(oc.getMethod("getItemId").invoke(objective))
+                                    ||!net.minecraft.registry.Registries.ITEM.containsId(item))
+                                throw new IllegalStateException("Goal item/type mismatch "+id+" "+goal);
+                        }else if(!(boolean)oc.getMethod("isReturnToQuestGiverObjective").invoke(objective)){
+                            throw new IllegalStateException("Missing same-giver return "+id);
+                        }
+                    }
+                    var dc=definition.getClass();
+                    if((boolean)dc.getMethod("recruitCompanion").invoke(definition)
+                            ||(boolean)dc.getMethod("hasThreatTarget").invoke(definition)
+                            ||(boolean)dc.getMethod("hasNextQuest").invoke(definition))
+                        throw new IllegalStateException("Unexpected quest side effect "+id);
+                    System.out.println("TOWN_NATIVE_QUEST_PARSE "+id+" goals="+objectives.size());
+                }catch(java.io.IOException e){throw new IllegalStateException(e);}
+            }
+            for(var method:type.getDeclaredMethods())
+                if(method.getName().equals("parseQuestForValidation")||method.getName().equals("getRandomQuest"))
+                    System.out.println("TOWN_NATIVE_QUEST_METHOD "+method.toGenericString());
+        }catch(ReflectiveOperationException e){throw new IllegalStateException("Native quest manager contract unavailable",e);}
     }
     private static String quest(net.minecraft.entity.Entity entity){
         // Diagnostic only: enumerate the actual public getter signatures rather

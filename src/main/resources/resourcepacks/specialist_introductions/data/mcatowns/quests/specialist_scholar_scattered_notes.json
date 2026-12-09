@@ -1,44 +1,36 @@
 {
-  "title": {
-    "fallback": "Scattered Notes"
-  },
-  "summary": {
-    "fallback": "Help this scholar settle their affairs before discussing employment in your town."
-  },
+  "title": "Scattered Notes",
+  "summary": "Help this scholar settle their affairs before discussing employment in your town.",
   "dialogue": {
-    "intro": {
-      "fallback": "I'm looking for a quiet place to work. My notes have become a mess on the road; I need some supplies to put them in order first."
-    },
-    "return": {
-      "fallback": "Have you brought the supplies we discussed?"
-    },
-    "reward": {
-      "fallback": "Finally, I can continue my studies. I'd gladly share what I've learned with your town."
-    },
-    "done": {
-      "fallback": "I'm ready to discuss a position in your town."
-    }
+    "intro": "I'm looking for a quiet place to work. My notes have become a mess on the road; I need some supplies to put them in order first.",
+    "return": "Have you brought the supplies we discussed?",
+    "reward": "Finally, I can continue my studies. I'd gladly share what I've learned with your town.",
+    "done": "I'm ready to discuss a position in your town."
   },
   "goals": [
     {
       "id": "supplies_1",
       "collect": "minecraft:paper",
-      "amount": 12
+      "amount": 12,
+      "mandatory": true
     },
     {
       "id": "supplies_2",
       "collect": "minecraft:book",
-      "amount": 2
+      "amount": 2,
+      "mandatory": true
     },
     {
       "id": "supplies_3",
       "collect": "minecraft:ink_sac",
-      "amount": 2
+      "amount": 2,
+      "mandatory": true
     },
     {
       "id": "return",
       "return": true,
-      "amount": 1
+      "amount": 1,
+      "mandatory": true
     }
   ],
   "rewards": {

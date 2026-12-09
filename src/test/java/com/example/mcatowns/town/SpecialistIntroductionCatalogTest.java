@@ -32,7 +32,13 @@ class SpecialistIntroductionCatalogTest {
             try(var stream=getClass().getClassLoader().getResourceAsStream(SpecialistIntroductionCatalog.RESOURCE_ROOT+filename)){
                 assertNotNull(stream,filename);
                 var json=JsonParser.parseReader(new InputStreamReader(stream,StandardCharsets.UTF_8)).getAsJsonObject();
-                assertTrue(json.has("title")&&json.has("dialogue")&&json.has("rewards"));
+                assertTrue(json.get("title").isJsonPrimitive() && json.get("title").getAsJsonPrimitive().isString());
+                assertTrue(json.get("summary").isJsonPrimitive() && json.get("summary").getAsJsonPrimitive().isString());
+                for(var line:json.getAsJsonObject("dialogue").entrySet())
+                    assertTrue(line.getValue().isJsonPrimitive() && line.getValue().getAsJsonPrimitive().isString());
+                for(var goal:json.getAsJsonArray("goals"))
+                    assertTrue(goal.getAsJsonObject().get("mandatory").getAsBoolean());
+                assertTrue(json.has("rewards"));
                 assertTrue(json.getAsJsonArray("goals").size()>=3);
                 assertEquals(0,json.getAsJsonObject("rewards").get("xp").getAsInt());
             }

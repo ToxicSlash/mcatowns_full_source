@@ -1,39 +1,30 @@
 {
-  "title": {
-    "fallback": "Forgotten History"
-  },
-  "summary": {
-    "fallback": "Help this scholar settle their affairs before discussing employment in your town."
-  },
+  "title": "Forgotten History",
+  "summary": "Help this scholar settle their affairs before discussing employment in your town.",
   "dialogue": {
-    "intro": {
-      "fallback": "I've been searching for a manuscript that might explain some of these old discoveries. Bring me a real find and I'll see what I can make of it."
-    },
-    "return": {
-      "fallback": "Have you brought the supplies we discussed?"
-    },
-    "reward": {
-      "fallback": "There is so much more to learn. A library in your town would be a fine place to continue."
-    },
-    "done": {
-      "fallback": "I'm ready to discuss a position in your town."
-    }
+    "intro": "I've been searching for a manuscript that might explain some of these old discoveries. Bring me a real find and I'll see what I can make of it.",
+    "return": "Have you brought the supplies we discussed?",
+    "reward": "There is so much more to learn. A library in your town would be a fine place to continue.",
+    "done": "I'm ready to discuss a position in your town."
   },
   "goals": [
     {
       "id": "supplies_1",
       "collect": "mcatowns:ancient_manuscript",
-      "amount": 1
+      "amount": 1,
+      "mandatory": true
     },
     {
       "id": "supplies_2",
       "collect": "minecraft:book",
-      "amount": 1
+      "amount": 1,
+      "mandatory": true
     },
     {
       "id": "return",
       "return": true,
-      "amount": 1
+      "amount": 1,
+      "mandatory": true
     }
   ],
   "rewards": {

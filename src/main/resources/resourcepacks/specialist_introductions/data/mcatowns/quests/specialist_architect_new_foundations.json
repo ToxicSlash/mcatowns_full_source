@@ -1,44 +1,36 @@
 {
-  "title": {
-    "fallback": "New Foundations"
-  },
-  "summary": {
-    "fallback": "Help this architect settle their affairs before discussing employment in your town."
-  },
+  "title": "New Foundations",
+  "summary": "Help this architect settle their affairs before discussing employment in your town.",
   "dialogue": {
-    "intro": {
-      "fallback": "I used to draw plans for entire settlements. I'm looking for somewhere to start again, but I need a few samples and materials for my portfolio. Could you help?"
-    },
-    "return": {
-      "fallback": "Have you brought the supplies we discussed?"
-    },
-    "reward": {
-      "fallback": "These will do nicely. If you're building a town, I would be glad to help design it."
-    },
-    "done": {
-      "fallback": "I'm ready to discuss a position in your town."
-    }
+    "intro": "I used to draw plans for entire settlements. I'm looking for somewhere to start again, but I need a few samples and materials for my portfolio. Could you help?",
+    "return": "Have you brought the supplies we discussed?",
+    "reward": "These will do nicely. If you're building a town, I would be glad to help design it.",
+    "done": "I'm ready to discuss a position in your town."
   },
   "goals": [
     {
       "id": "supplies_1",
       "collect": "minecraft:oak_planks",
-      "amount": 12
+      "amount": 12,
+      "mandatory": true
     },
     {
       "id": "supplies_2",
       "collect": "minecraft:stone_bricks",
-      "amount": 8
+      "amount": 8,
+      "mandatory": true
     },
     {
       "id": "supplies_3",
       "collect": "minecraft:paper",
-      "amount": 3
+      "amount": 3,
+      "mandatory": true
     },
     {
       "id": "return",
       "return": true,
-      "amount": 1
+      "amount": 1,
+      "mandatory": true
     }
   ],
   "rewards": {
