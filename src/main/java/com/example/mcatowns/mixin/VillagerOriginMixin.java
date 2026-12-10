@@ -6,6 +6,8 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.passive.VillagerEntity;
+import net.minecraft.entity.passive.PassiveEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.world.LocalDifficulty;
 import net.minecraft.world.ServerWorldAccess;
@@ -28,6 +30,12 @@ abstract class VillagerOriginMixin implements SpecialistOrigin.Access, Specialis
     private void mcatowns$initialize(ServerWorldAccess world,LocalDifficulty difficulty,SpawnReason reason,
             EntityData data,NbtCompound nbt,CallbackInfoReturnable<EntityData> cir){
         SpecialistOrigin.initialize((Entity)(Object)this,reason);
+    }
+    // Native parent creation is authoritative even if a caller skips initialize.
+    @Inject(method="createChild(Lnet/minecraft/server/world/ServerWorld;Lnet/minecraft/entity/passive/PassiveEntity;)Lnet/minecraft/entity/passive/VillagerEntity;",at=@At("RETURN"))
+    private void mcatowns$born(ServerWorld world,PassiveEntity partner,CallbackInfoReturnable<VillagerEntity> cir){
+        var child=cir.getReturnValue();
+        if(child!=null)SpecialistOrigin.initialize(child,SpawnReason.BREEDING);
     }
     @Inject(method="writeCustomDataToNbt",at=@At("RETURN"))
     private void mcatowns$save(NbtCompound nbt,CallbackInfo ci){SpecialistOrigin.write(nbt,mcatowns$origin);SpecialistCandidate.write(nbt,mcatowns$decision);}

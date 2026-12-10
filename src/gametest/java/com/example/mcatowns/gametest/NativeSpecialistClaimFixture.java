@@ -86,6 +86,7 @@ final class NativeSpecialistClaimFixture {
             }
             spawn(new UUID(0x4d4341544f574e53L,salt++),SpawnReason.BREEDING,SpecialistIntroductionCatalog.Origin.BORN);
             spawn(new UUID(0x4d4341544f574e53L,salt),SpawnReason.COMMAND,SpecialistIntroductionCatalog.Origin.UNKNOWN);
+            spawnChild();
         }catch(Exception ex){restore();throw new IllegalStateException("Native specialist fixture setup",ex);}
     }
     private void spawn(UUID id,SpawnReason reason,SpecialistIntroductionCatalog.Origin expected){
@@ -108,6 +109,32 @@ final class NativeSpecialistClaimFixture {
         sources.add(new Source(tag,id,expected,accepted));
         System.out.println("TOWN_NATIVE_SPECIALIST_SOURCE "+tag+" reason="+reason+" expected="+expected+" id="+id+" spawnReturn="+accepted);
         if(expected==SpecialistIntroductionCatalog.Origin.WILD)require(!accepted,"Pinned MCA did not enqueue wild source "+tag);
+    }
+    /** Real vanilla parent factory, not a synthetic BREEDING initialization. */
+    private void spawnChild(){
+        var parent=EntityType.VILLAGER.create(world);
+        var partner=EntityType.VILLAGER.create(world);
+        require(parent!=null&&partner!=null,"Native parent creation");
+        var birth=pos.add(2,0,2);
+        parent.refreshPositionAndAngles(birth.getX()+.5,birth.getY(),birth.getZ()+.5,0,0);
+        partner.refreshPositionAndAngles(birth.getX()+.5,birth.getY(),birth.getZ()+.5,0,0);
+        var child=parent.createChild(world,partner);
+        require(child!=null,"Native child creation");
+        var origin=SpecialistOrigin.get(child);
+        require(origin!=null&&origin.origin()==SpecialistIntroductionCatalog.Origin.BORN
+                &&child.getUuid().equals(origin.sourceId()),"Native child origin missing "+origin);
+        child.setBreedingAge(-24000);
+        child.setAiDisabled(true);
+        child.setPersistent();
+        child.refreshPositionAndAngles(birth.getX()+.5,birth.getY(),birth.getZ()+.5,0,0);
+        var tag=PREFIX+sources.size();
+        child.addCommandTag(tag);
+        var id=child.getUuid();
+        boolean accepted=world.spawnEntity(child);
+        sources.add(new Source(tag,id,SpecialistIntroductionCatalog.Origin.BORN,accepted));
+        parent.discard();
+        partner.discard();
+        System.out.println("TOWN_NATIVE_PARENT_CHILD_SOURCE "+id+" spawnReturn="+accepted);
     }
     boolean tick(ServerPlayerEntity player){
         var converted=new LinkedHashMap<Source,VillagerEntity>();
@@ -161,8 +188,18 @@ final class NativeSpecialistClaimFixture {
                 require(new Identifier(expected.questId()).equals(offered),"Native offer overwritten "+offered);
                 verifyClaim(player,villager,expected,converted);
             }
+            var childEntry=converted.entrySet().stream().filter(entry->entry.getKey().tag().equals(PREFIX+5)).findFirst().orElseThrow();
+            var child=childEntry.getValue();
+            var childClone=child.getType().create(world);
+            require(childClone instanceof VillagerEntity,"Native child NBT clone");
+            childClone.readNbt(child.writeNbt(new NbtCompound()));
+            ((VillagerEntity)childClone).setBreedingAge(0);
+            require(SpecialistOrigin.get(child).equals(SpecialistOrigin.get(childClone))
+                    &&SpecialistCandidate.get(childClone)==null,"Born origin lost after NBT reopen/adulthood");
+            childClone.discard();
+            System.out.println("TOWN_NATIVE_PARENT_CHILD_ORIGIN_OK");
             long convertedControls=converted.entrySet().stream().filter(entry->entry.getKey().origin()!=SpecialistIntroductionCatalog.Origin.WILD&&!entry.getKey().id().equals(entry.getValue().getUuid())).count();
-            System.out.println("TOWN_NATIVE_SPECIALIST_ASSIGN_AND_CLAIM_OK roles=3 negative_controls=2 converted_controls="+convertedControls);
+            System.out.println("TOWN_NATIVE_SPECIALIST_ASSIGN_AND_CLAIM_OK roles=3 negative_controls=3 converted_controls="+convertedControls);
             restore();
             return true;
         }catch(Exception ex){restore();throw new IllegalStateException("Native specialist assignment/claim witness",ex);}
