@@ -25,6 +25,7 @@ final class QuestContractFixture {
     private UUID source;
     private int ticks,oldChance;
     private boolean complete;
+    private NativeSpecialistClaimFixture claimFixture;
     void register(){
         ServerEntityEvents.ENTITY_LOAD.register((entity,w)->{
             if(world!=w||complete||pos==null||!(entity instanceof VillagerEntity)
@@ -49,8 +50,16 @@ final class QuestContractFixture {
         if(origin==null||origin.origin()!=SpecialistIntroductionCatalog.Origin.WILD||!source.equals(origin.sourceId()))throw new IllegalStateException("Vanilla natural source not recorded: "+origin);
         System.out.println("TOWN_CONVERSION_SOURCE "+source+" spawnReturn="+w.spawnEntity(villager));
     }
-    void tick(ServerWorld w){
+    void tick(net.minecraft.server.network.ServerPlayerEntity player){
+        var w=player.getServerWorld();
         if(world!=w||complete||pos==null)return;
+        if(claimFixture!=null){
+            if(claimFixture.tick(player)){
+                complete=true;
+                System.out.println("TOWN_CONNECTED_QUEST_CONTRACT_OK");
+            }
+            return;
+        }
         if(++ticks>200)throw new IllegalStateException("MCA conversion witness missing: "+atLoad);
         var entities=w.getEntitiesByClass(VillagerEntity.class,new Box(pos).expand(16),e->e.getCommandTags().contains(TAG));
         if(entities.size()>1)throw new IllegalStateException("Duplicate conversion probe identity");
@@ -81,8 +90,8 @@ final class QuestContractFixture {
         atLoad.clear();
         System.out.println("TOWN_CONNECTED_ORIGIN_TRANSFER_OK");
         validateQuestDefinitions();
-        complete=true;
-        System.out.println("TOWN_CONNECTED_QUEST_CONTRACT_OK");
+        claimFixture=new NativeSpecialistClaimFixture(w,pos);
+        claimFixture.start();
     }
     private static void validateQuestDefinitions(){
         try{

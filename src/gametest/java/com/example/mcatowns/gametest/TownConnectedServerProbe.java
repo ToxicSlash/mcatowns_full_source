@@ -83,7 +83,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
             try {
                 if (++age > 900) throw new IllegalStateException("Connected phase timed out: " + phase);
                 var world = player.getServerWorld();
-                questContract.tick(world);
+                questContract.tick(player);
                 var registry = PlayerTownRegistry.get(world);
                 if (phase.isEmpty()) {
                     crown = Registries.ITEM.get(new Identifier("numismatics", "crown"));

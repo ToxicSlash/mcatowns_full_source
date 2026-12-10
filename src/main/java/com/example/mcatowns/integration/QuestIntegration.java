@@ -56,7 +56,7 @@ public final class QuestIntegration {
             for(var choice:SpecialistIntroductionCatalog.choices())
                 if(!(boolean)provider.hasQuest.invoke(provider.manager,new Identifier(choice.questId())))return;
             var decision=SpecialistCandidate.chooseOnce(villager,MCATownsConfig.get().specialistChancePercent);
-            if(decision==null||decision.choice()==null)return;
+            if(decision==null||decision.choice()==null||decision.claimant()!=null)return;
             var id=new Identifier(decision.choice().questId());
             provider.setId.invoke(entity,id);
             provider.setClaimed.invoke(entity,false);
