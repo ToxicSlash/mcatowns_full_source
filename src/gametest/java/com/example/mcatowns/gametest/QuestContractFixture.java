@@ -186,5 +186,6 @@ final class QuestContractFixture {
         }
         return info.toString();
     }
+    boolean isComplete(){return complete;}
     void requireComplete(){if(!complete)throw new IllegalStateException("Incomplete native quest conversion contract");}
 }

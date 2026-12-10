@@ -32,14 +32,16 @@ import java.util.*;
  */
 final class NativeSpecialistClaimFixture {
     private static final String PREFIX="mcatowns_ci_native_specialist_";
-    private record Source(String tag,UUID id,SpecialistIntroductionCatalog.Origin origin){}
+    private record Source(String tag,UUID id,SpecialistIntroductionCatalog.Origin origin,boolean vanillaAccepted){}
     private final ServerWorld world;
     private final BlockPos pos;
     private final List<Source> sources=new ArrayList<>();
     private Object manager,oldRegistry;
     private Field registryField;
     private Method lookup,action,interact;
+    private int acceptAction,claimAction;
     private int oldChance,ticks;
+    private final Set<String> observed=new HashSet<>();
     NativeSpecialistClaimFixture(ServerWorld world,BlockPos pos){this.world=world;this.pos=pos;}
     void start(){
         oldChance=MCATownsConfig.get().specialistChancePercent;
@@ -66,6 +68,8 @@ final class NativeSpecialistClaimFixture {
             var dialogue=Class.forName("net.mebahelrpgrquest.network.QuestDialogueNetworking");
             action=dialogue.getDeclaredMethod("handleDialogueAction",ServerPlayerEntity.class,UUID.class,Identifier.class,int.class);
             action.setAccessible(true);
+            acceptAction=dialogue.getField("ACTION_ACCEPT").getInt(null);
+            claimAction=dialogue.getField("ACTION_CLAIM_REWARD").getInt(null);
             var events=Class.forName("net.mebahelrpgrquest.quest.QuestEvents");
             interact=events.getDeclaredMethod("lambda$registerQuestInteraction$1",PlayerEntity.class,World.class,Hand.class,Entity.class,EntityHitResult.class);
             interact.setAccessible(true);
@@ -100,20 +104,40 @@ final class NativeSpecialistClaimFixture {
         var evidence=SpecialistOrigin.get(villager);
         require(expected==SpecialistIntroductionCatalog.Origin.UNKNOWN?evidence==null:
                 evidence!=null&&expected==evidence.origin()&&id.equals(evidence.sourceId()),"Source origin "+expected+" got "+evidence);
-        sources.add(new Source(tag,id,expected));
-        world.spawnEntity(villager);
+        boolean accepted=world.spawnEntity(villager);
+        sources.add(new Source(tag,id,expected,accepted));
+        System.out.println("TOWN_NATIVE_SPECIALIST_SOURCE "+tag+" reason="+reason+" expected="+expected+" id="+id+" spawnReturn="+accepted);
+        if(expected==SpecialistIntroductionCatalog.Origin.WILD)require(!accepted,"Pinned MCA did not enqueue wild source "+tag);
     }
     boolean tick(ServerPlayerEntity player){
         var converted=new LinkedHashMap<Source,VillagerEntity>();
         try{
-            if(++ticks>200)throw new IllegalStateException("Native specialist concurrent conversion timeout");
+            ++ticks;
+            var missing=new ArrayList<String>();
             for(var source:sources){
                 var matches=world.getEntitiesByClass(VillagerEntity.class,new Box(pos).expand(16),e->e.getCommandTags().contains(source.tag()));
                 require(matches.size()<=1,"Duplicate source "+source.tag());
-                if(matches.isEmpty())return false;
+                if(matches.isEmpty()){missing.add(source.tag()+":absent");continue;}
                 var villager=matches.get(0);
-                if(source.id().equals(villager.getUuid())||!Registries.ENTITY_TYPE.getId(villager.getType()).getNamespace().equals("mca"))return false;
-                converted.put(source,villager);
+                boolean same=source.id().equals(villager.getUuid());
+                boolean mca=Registries.ENTITY_TYPE.getId(villager.getType()).getNamespace().equals("mca");
+                // MCA's allowedSpawnReasons may intentionally leave BREEDING or
+                // COMMAND villagers vanilla. Test the actual resulting identity,
+                // not a replacement the installed config never requested.
+                if(same&&source.vanillaAccepted()&&!mca&&source.origin()!=SpecialistIntroductionCatalog.Origin.WILD){
+                    converted.put(source,villager);
+                }else if(!same&&mca){
+                    converted.put(source,villager);
+                }else{
+                    missing.add(source.tag()+":id="+villager.getUuid()+",mca="+mca);
+                    continue;
+                }
+                if(observed.add(source.tag()))System.out.println("TOWN_NATIVE_SPECIALIST_RESULT "+source.tag()+" id="+villager.getUuid()+" converted="+!same+" origin="+SpecialistOrigin.get(villager));
+            }
+            if(!missing.isEmpty()){
+                if(ticks>=200)throw new IllegalStateException("Native specialist conversion timeout; missing="+missing+" sources="+sources);
+                if(ticks%40==0)System.out.println("TOWN_NATIVE_SPECIALIST_WAIT "+ticks+" missing="+missing);
+                return false;
             }
             // Every real conversion has finished. Do not leave the forced
             // fixture selection chance active during the remainder of the suite.
@@ -137,7 +161,8 @@ final class NativeSpecialistClaimFixture {
                 require(new Identifier(expected.questId()).equals(offered),"Native offer overwritten "+offered);
                 verifyClaim(player,villager,expected,converted);
             }
-            System.out.println("TOWN_NATIVE_SPECIALIST_ASSIGN_AND_CLAIM_OK roles=3 negative_controls=2");
+            long convertedControls=converted.entrySet().stream().filter(entry->entry.getKey().origin()!=SpecialistIntroductionCatalog.Origin.WILD&&!entry.getKey().id().equals(entry.getValue().getUuid())).count();
+            System.out.println("TOWN_NATIVE_SPECIALIST_ASSIGN_AND_CLAIM_OK roles=3 negative_controls=2 converted_controls="+convertedControls);
             restore();
             return true;
         }catch(Exception ex){restore();throw new IllegalStateException("Native specialist assignment/claim witness",ex);}
@@ -159,13 +184,13 @@ final class NativeSpecialistClaimFixture {
         try{
             inventory.clear();
             player.teleport(world,giver.getX()+1,giver.getY(),giver.getZ(),yaw,pitch);
-            action.invoke(null,player,giver.getUuid(),id,3); // native early-claim reject
+            action.invoke(null,player,giver.getUuid(),id,claimAction); // native early-claim reject
             require(!QuestIntegration.introductionsComplete(player,giver.getUuid()),"Claim before accept");
             interact.invoke(null,player,world,Hand.MAIN_HAND,giver,new EntityHitResult(giver)); // actual native offer handler
-            action.invoke(null,player,giver.getUuid(),id,0); // native accept action
+            action.invoke(null,player,giver.getUuid(),id,acceptAction); // native accept action
             var progress=player.getClass().getMethod("mebahelrpgrquest$getQuestFromGiver",UUID.class).invoke(player,giver.getUuid());
             require(progress!=null&&id.equals(progress.getClass().getMethod("getQuestId").invoke(progress)),"Native acceptance failed "+id);
-            action.invoke(null,player,giver.getUuid(),id,3);
+            action.invoke(null,player,giver.getUuid(),id,claimAction);
             require(!QuestIntegration.introductionsComplete(player,giver.getUuid()),"Claim without supplies");
             var items=new LinkedHashMap<Item,Integer>();
             for(var objective:(List<?>)definition.getClass().getMethod("allObjectives").invoke(definition)){
@@ -178,12 +203,12 @@ final class NativeSpecialistClaimFixture {
             int slot=0;
             for(var item:items.entrySet())inventory.setStack(slot++,new ItemStack(item.getKey(),item.getValue()));
             var wrong=all.values().stream().filter(other->other!=giver).findFirst().orElseThrow();
-            action.invoke(null,player,wrong.getUuid(),id,3);
+            action.invoke(null,player,wrong.getUuid(),id,claimAction);
             require(!QuestIntegration.introductionsComplete(player,giver.getUuid()),"Wrong-giver claim");
             interact.invoke(null,player,world,Hand.MAIN_HAND,giver,new EntityHitResult(giver)); // native return recomputes objectives
             require((boolean)progress.getClass().getMethod("isCompleted").invoke(progress),"Native return incomplete "+id);
             require(!(boolean)progress.getClass().getMethod("isClaimed").invoke(progress)&&!QuestIntegration.introductionsComplete(player,giver.getUuid()),"Return alone granted admission");
-            action.invoke(null,player,giver.getUuid(),id,3);
+            action.invoke(null,player,giver.getUuid(),id,claimAction);
             require((boolean)progress.getClass().getMethod("isClaimed").invoke(progress),"Native claim failed "+id);
             require(QuestIntegration.introductionsComplete(player,giver.getUuid()),"Successful native claim receipt absent "+id);
             for(var item:items.keySet())require(com.example.mcatowns.util.InventoryHelper.count(inventory,item)==0,"Native claim did not consume item "+item);
@@ -191,7 +216,7 @@ final class NativeSpecialistClaimFixture {
             require(player.getUuid().equals(receipt.claimant()),"Wrong claimant");
             slot=0;
             for(var item:items.entrySet())inventory.setStack(slot++,new ItemStack(item.getKey(),item.getValue()));
-            action.invoke(null,player,giver.getUuid(),id,3);
+            action.invoke(null,player,giver.getUuid(),id,claimAction);
             for(var item:items.entrySet())require(com.example.mcatowns.util.InventoryHelper.count(inventory,item.getKey())==item.getValue(),"Replay consumed supplies");
             require(receipt.equals(SpecialistCandidate.get(giver)),"Replay changed receipt");
             var clone=giver.getType().create(world);

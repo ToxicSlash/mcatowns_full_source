@@ -114,7 +114,13 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     player.teleport(world, BASE.getX() + .5, BASE.getY(), BASE.getZ() + .5, 0, 0);
                     require(registry.getOwnedTown(player.getUuid()).isEmpty(), "Expected fresh owner");
                     questContract.start(world, BASE.add(6,0,2));
-                    advance("deny");
+                    // Finish the disposable native quest witness before client town
+                    // actions begin; native dialogues must not interrupt Blueprint UI.
+                    phase="native_specialists";
+                    return;
+                }
+                if (phase.equals("native_specialists")) {
+                    if (questContract.isComplete()) advance("deny");
                     return;
                 }
                 if (!Files.exists(shared.resolve("ack-" + phase))) return;
