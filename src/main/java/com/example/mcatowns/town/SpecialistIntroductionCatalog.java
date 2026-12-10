@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
  * negative result before invoking this again. Never infer origin from location. */
 public final class SpecialistIntroductionCatalog {
     private SpecialistIntroductionCatalog() {}
-    public enum Origin { UNKNOWN, VILLAGE, BORN, WILD }
+    public enum Origin { UNKNOWN, VILLAGE, BORN, JUVENILE, WILD }
     public record Choice(SpecialistType role, String questId) {}
     public static final String RESOURCE_ROOT = "resourcepacks/specialist_introductions/data/mcatowns/quests/";
     private static final List<List<Choice>> ROLES = List.of(

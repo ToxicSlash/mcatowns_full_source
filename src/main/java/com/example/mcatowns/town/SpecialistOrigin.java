@@ -39,11 +39,23 @@ public final class SpecialistOrigin {
     }
     public static Context enter(Context next){var old=STRUCTURE.get();STRUCTURE.set(next);return old;}
     public static void leave(Context old){if(old==null)STRUCTURE.remove();else STRUCTURE.set(old);}
-    public static void captureStructureSpawn(Entity e){
+    private static void captureStructureSpawn(Entity e){
         if(e.getType()!=EntityType.VILLAGER||get(e)!=null)return;
         var context=STRUCTURE.get();
         if(context!=null&&context.origin()!=SpecialistIntroductionCatalog.Origin.UNKNOWN)
             transfer(e,new Evidence(context.origin(),e.getUuid(),context.structureId()));
+    }
+    /** Final source-age check at vanilla insertion, before MCA can replace it.
+     * A non-adult source never becomes WILD later, even after growing up. */
+    public static void captureSpawn(Entity e){
+        if(e.getType()!=EntityType.VILLAGER)return;
+        captureStructureSpawn(e);
+        var evidence=get(e);
+        if(evidence!=null&&evidence.origin()==SpecialistIntroductionCatalog.Origin.WILD
+                &&e instanceof net.minecraft.entity.passive.VillagerEntity villager&&villager.isBaby()
+                &&e instanceof Access access)
+            access.mcatowns$setOrigin(new Evidence(SpecialistIntroductionCatalog.Origin.JUVENILE,
+                    evidence.sourceId(),evidence.structureId()));
     }
     public static void initialize(Entity e,SpawnReason reason){
         if(e.getType()!=EntityType.VILLAGER||get(e)!=null)return;

@@ -11,5 +11,5 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(value=ServerWorld.class,priority=1200)
 abstract class ServerWorldOriginMixin {
     @Inject(method="spawnEntity",at=@At("HEAD"))
-    private void mcatowns$origin(Entity entity,CallbackInfoReturnable<Boolean> cir){SpecialistOrigin.captureStructureSpawn(entity);}
+    private void mcatowns$origin(Entity entity,CallbackInfoReturnable<Boolean> cir){SpecialistOrigin.captureSpawn(entity);}
 }

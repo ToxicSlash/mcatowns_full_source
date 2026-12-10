@@ -90,7 +90,7 @@ final class SpecialistClaimRestartFixture {
             var world=server.getOverworld();
             var entities=world.getEntitiesByClass(VillagerEntity.class,new Box(PARK).expand(16),e->e.getCommandTags().contains(TAG));
             if(entities.size()<4){
-                if(++ticks>=200)throw new IllegalStateException("Saved native claim cohort missing: "+entities.size());
+                if(++ticks[0]>=200)throw new IllegalStateException("Saved native claim cohort missing: "+entities.size());
                 return;
             }
             require(entities.size()==4,"Duplicate native receipt entities");

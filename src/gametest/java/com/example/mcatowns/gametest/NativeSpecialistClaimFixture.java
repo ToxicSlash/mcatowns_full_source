@@ -87,6 +87,7 @@ final class NativeSpecialistClaimFixture {
             spawn(new UUID(0x4d4341544f574e53L,salt++),SpawnReason.BREEDING,SpecialistIntroductionCatalog.Origin.BORN);
             spawn(new UUID(0x4d4341544f574e53L,salt),SpawnReason.COMMAND,SpecialistIntroductionCatalog.Origin.UNKNOWN);
             spawnChild();
+            spawn(new UUID(0x4d4341544f574e53L,salt+1),SpawnReason.NATURAL,SpecialistIntroductionCatalog.Origin.JUVENILE);
         }catch(Exception ex){restore();throw new IllegalStateException("Native specialist fixture setup",ex);}
     }
     private void spawn(UUID id,SpawnReason reason,SpecialistIntroductionCatalog.Origin expected){
@@ -98,14 +99,14 @@ final class NativeSpecialistClaimFixture {
         var spawn=pos.add(index%3,0,index/3);
         villager.refreshPositionAndAngles(spawn.getX()+.5,spawn.getY(),spawn.getZ()+.5,0,0);
         villager.initialize(world,world.getLocalDifficulty(spawn),reason,null,null);
-        villager.setBreedingAge(0);
+        villager.setBreedingAge(expected==SpecialistIntroductionCatalog.Origin.JUVENILE?-24000:0);
         villager.setAiDisabled(true);
         villager.setPersistent();
         villager.addCommandTag(tag);
+        boolean accepted=world.spawnEntity(villager);
         var evidence=SpecialistOrigin.get(villager);
         require(expected==SpecialistIntroductionCatalog.Origin.UNKNOWN?evidence==null:
                 evidence!=null&&expected==evidence.origin()&&id.equals(evidence.sourceId()),"Source origin "+expected+" got "+evidence);
-        boolean accepted=world.spawnEntity(villager);
         sources.add(new Source(tag,id,expected,accepted));
         System.out.println("TOWN_NATIVE_SPECIALIST_SOURCE "+tag+" reason="+reason+" expected="+expected+" id="+id+" spawnReturn="+accepted);
         if(expected==SpecialistIntroductionCatalog.Origin.WILD)require(!accepted,"Pinned MCA did not enqueue wild source "+tag);
@@ -189,6 +190,15 @@ final class NativeSpecialistClaimFixture {
                 require(new Identifier(expected.questId()).equals(offered),"Native offer overwritten "+offered);
                 verifyClaim(player,villager,expected,converted);
             }
+            var juvenile=converted.entrySet().stream().filter(entry->entry.getKey().origin()==SpecialistIntroductionCatalog.Origin.JUVENILE).findFirst().orElseThrow().getValue();
+            var juvenileClone=juvenile.getType().create(world);
+            require(juvenileClone instanceof VillagerEntity,"Juvenile NBT clone");
+            juvenileClone.readNbt(juvenile.writeNbt(new NbtCompound()));
+            ((VillagerEntity)juvenileClone).setBreedingAge(0);
+            require(SpecialistOrigin.get(juvenile).equals(SpecialistOrigin.get(juvenileClone))
+                    &&SpecialistCandidate.chooseOnce(juvenileClone,100)==null,"Originally juvenile villager became eligible after adulthood");
+            juvenileClone.discard();
+            System.out.println("TOWN_NATIVE_JUVENILE_EXCLUSION_OK");
             var childEntry=converted.entrySet().stream().filter(entry->entry.getKey().tag().equals(PREFIX+5)).findFirst().orElseThrow();
             var child=childEntry.getValue();
             var childClone=child.getType().create(world);
@@ -200,7 +210,7 @@ final class NativeSpecialistClaimFixture {
             childClone.discard();
             System.out.println("TOWN_NATIVE_PARENT_CHILD_ORIGIN_OK");
             long convertedControls=converted.entrySet().stream().filter(entry->entry.getKey().origin()!=SpecialistIntroductionCatalog.Origin.WILD&&!entry.getKey().id().equals(entry.getValue().getUuid())).count();
-            System.out.println("TOWN_NATIVE_SPECIALIST_ASSIGN_AND_CLAIM_OK roles=3 negative_controls=3 converted_controls="+convertedControls);
+            System.out.println("TOWN_NATIVE_SPECIALIST_ASSIGN_AND_CLAIM_OK roles=3 negative_controls=4 converted_controls="+convertedControls);
             restore();
             SpecialistClaimRestartFixture.retain(world,converted.entrySet().stream()
                     .filter(entry->entry.getKey().origin()==SpecialistIntroductionCatalog.Origin.WILD
