@@ -138,6 +138,7 @@ final class NativeSpecialistClaimFixture {
     }
     boolean tick(ServerPlayerEntity player){
         var converted=new LinkedHashMap<Source,VillagerEntity>();
+        boolean retained=false;
         try{
             ++ticks;
             var missing=new ArrayList<String>();
@@ -201,10 +202,16 @@ final class NativeSpecialistClaimFixture {
             long convertedControls=converted.entrySet().stream().filter(entry->entry.getKey().origin()!=SpecialistIntroductionCatalog.Origin.WILD&&!entry.getKey().id().equals(entry.getValue().getUuid())).count();
             System.out.println("TOWN_NATIVE_SPECIALIST_ASSIGN_AND_CLAIM_OK roles=3 negative_controls=3 converted_controls="+convertedControls);
             restore();
+            SpecialistClaimRestartFixture.retain(world,converted.entrySet().stream()
+                    .filter(entry->entry.getKey().origin()==SpecialistIntroductionCatalog.Origin.WILD
+                            ||entry.getKey().tag().equals(PREFIX+5))
+                    .map(Map.Entry::getValue).toList());
+            retained=true;
             return true;
         }catch(Exception ex){restore();throw new IllegalStateException("Native specialist assignment/claim witness",ex);}
         finally{
-            if(converted.size()==sources.size())for(var villager:converted.values())villager.discard();
+            if(converted.size()==sources.size())for(var villager:converted.values())
+                if(!retained||!villager.getCommandTags().contains(SpecialistClaimRestartFixture.TAG))villager.discard();
         }
     }
     private void verifyClaim(ServerPlayerEntity player,VillagerEntity giver,SpecialistIntroductionCatalog.Choice expected,

@@ -21,6 +21,7 @@ public final class TownRestartProbe implements ModInitializer {
     private static final UUID NATIVE_ID = UUID.fromString("c7159acf-3243-4b78-8b65-1de530779b13");
     private static final UUID NATIVE_WORKER = UUID.fromString("c7159acf-3243-4b78-8b65-1de530779b14");
     @Override public void onInitialize() {
+        SpecialistClaimRestartFixture.registerVerification();
         String phase = System.getProperty("town.test.restart", "");
         if (!phase.equals("create") && !phase.equals("verify")) return;
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {

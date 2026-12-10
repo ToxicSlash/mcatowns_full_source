@@ -181,6 +181,21 @@ def connected_probe(root, mods, binary, project):
                     shutil.copytree(directory / "crash-reports", OUT / name, dirs_exist_ok=True)
     if server.returncode != 0:
         raise RuntimeError("Connected fixture server did not stop cleanly")
+    # Reopen exactly the world containing the actual native claim givers.
+    # No second client or recreated candidate; retain the first launch evidence.
+    receipt_manifest = shared / "specialist-restart.properties"
+    if not receipt_manifest.is_file():
+        raise RuntimeError("Native specialist restart manifest missing")
+    receipt_log = OUT / "connected-specialist-restart.log"
+    try:
+        execute(["java", "-Xmx3G", "-Dtown.test.specialistRestart=" + str(receipt_manifest),
+                 "-jar", str(launcher), "nogui"], server_dir, receipt_log, 240)
+        if "TOWN_NATIVE_SPECIALIST_WORLD_RESTART_OK roles=3 born=1" not in receipt_log.read_text(encoding="utf-8", errors="replace"):
+            raise RuntimeError("Native specialist restart proof absent")
+    finally:
+        if receipt_log.is_file():
+            print(receipt_log.read_text(encoding="utf-8", errors="replace")[-16000:])
+        shutil.copy2(receipt_manifest, OUT / receipt_manifest.name)
 
 def main():
     mode = sys.argv[1]
