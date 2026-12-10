@@ -5,6 +5,7 @@ import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.PersistentState;
 
 import java.util.HashMap;
@@ -13,18 +14,40 @@ import java.util.UUID;
 
 /** Dimension-local authority for outstanding invitations. No resident membership,
  * home reservations, tick scans or entity copies. All mutations on server thread.
- * A separate arrival transaction will own relocation and the waiting deadline.
+ * Transfer intent and arrival timestamp are persisted with the same UUID.
  */
 public final class SpecialistInvitations extends PersistentState {
     // Provisional independent queue cap; not a rank, bed or employment limit.
     static final int MAX_PER_TOWN=4;
     private final Map<UUID,Invitation> pending=new HashMap<>();
 
+    public enum Phase { INVITED, TRANSFER_INTENT, ARRIVED, EXPIRED }
+
     public record Invitation(UUID villager, UUID owner, String townId,
-                             SpecialistIntroductionCatalog.Choice choice, BlockPos recruitmentPosition) {
+                             SpecialistIntroductionCatalog.Choice choice, BlockPos recruitmentPosition,
+                             Vec3d departure, BlockPos source, Phase phase, BlockPos landing, long arrivedAt) {
         public Invitation {
             recruitmentPosition=recruitmentPosition.toImmutable();
+            source=source.toImmutable();
+            if(landing!=null)landing=landing.toImmutable();
+            if(!Double.isFinite(departure.x)||!Double.isFinite(departure.y)||!Double.isFinite(departure.z)
+                    ||phase==null||(phase==Phase.INVITED)!=(landing==null)
+                    ||((phase==Phase.ARRIVED||phase==Phase.EXPIRED)!=(arrivedAt>=0)))
+                throw new IllegalArgumentException("Invalid invitation lifecycle");
         }
+        public Invitation(UUID villager,UUID owner,String townId,SpecialistIntroductionCatalog.Choice choice,
+                          BlockPos recruitmentPosition){
+            this(villager,owner,townId,choice,recruitmentPosition,Vec3d.ofBottomCenter(recruitmentPosition),
+                    recruitmentPosition,Phase.INVITED,null,-1);
+        }
+        public Invitation(UUID villager,UUID owner,String townId,SpecialistIntroductionCatalog.Choice choice,
+                          BlockPos recruitmentPosition,Vec3d departure,BlockPos source){
+            this(villager,owner,townId,choice,recruitmentPosition,departure,source,Phase.INVITED,null,-1);
+        }
+        Invitation with(Phase next,BlockPos newSource,BlockPos newLanding,long arrival){
+            return new Invitation(villager,owner,townId,choice,recruitmentPosition,departure,newSource,next,newLanding,arrival);
+        }
+        public boolean due(long now){return phase==Phase.ARRIVED&&SpecialistTravelPolicy.expired(arrivedAt,now);}
     }
 
     public static SpecialistInvitations get(ServerWorld world){
@@ -36,7 +59,7 @@ public final class SpecialistInvitations extends PersistentState {
 
     boolean canAdd(UUID villager,String townId){
         if(villager==null||townId==null||townId.isBlank()||pending.containsKey(villager))return false;
-        return pending.values().stream().filter(entry->entry.townId().equals(townId)).limit(MAX_PER_TOWN).count()<MAX_PER_TOWN;
+        return pending.values().stream().filter(entry->entry.phase()!=Phase.EXPIRED&&entry.townId().equals(townId)).limit(MAX_PER_TOWN).count()<MAX_PER_TOWN;
     }
 
     boolean add(Invitation invitation){
@@ -48,6 +71,31 @@ public final class SpecialistInvitations extends PersistentState {
         return true;
     }
 
+    /** Compare-and-transition on the server thread; stale handles cannot mutate state. */
+    private Invitation replace(Invitation expected,Invitation next){
+        if(expected==null||!expected.equals(pending.get(expected.villager())))return null;
+        pending.put(expected.villager(),next);
+        markDirty();
+        return next;
+    }
+    Invitation updateSource(Invitation expected,BlockPos source){
+        if(expected==null||expected.phase()!=Phase.INVITED)return null;
+        if(expected.source().equals(source))return expected.equals(find(expected.villager()))?expected:null;
+        return replace(expected,expected.with(Phase.INVITED,source,null,-1));
+    }
+    Invitation beginTransfer(Invitation expected,BlockPos source,BlockPos landing){
+        if(expected==null||expected.phase()!=Phase.INVITED||landing==null)return null;
+        return replace(expected,expected.with(Phase.TRANSFER_INTENT,source,landing,-1));
+    }
+    Invitation markArrived(Invitation expected,long now){
+        if(expected==null||expected.phase()!=Phase.TRANSFER_INTENT||now<0)return null;
+        return replace(expected,expected.with(Phase.ARRIVED,expected.source(),expected.landing(),now));
+    }
+    Invitation markExpired(Invitation expected,long now){
+        if(expected==null||!expected.due(now))return null;
+        // Retain identity until a future entity-load cleanup can safely remove it.
+        return replace(expected,expected.with(Phase.EXPIRED,expected.source(),expected.landing(),expected.arrivedAt()));
+    }
     public static SpecialistInvitations fromNbt(NbtCompound nbt){
         var state=new SpecialistInvitations();
         var entries=nbt.getList("Invitations",NbtElement.COMPOUND_TYPE);
@@ -64,8 +112,21 @@ public final class SpecialistInvitations extends PersistentState {
             if(choice==null)continue;
             UUID id=tag.getUuid("Villager");
             // Keep saved invitations even if a future version lowers the cap.
-            state.pending.putIfAbsent(id,new Invitation(id,tag.getUuid("Owner"),town,choice,
-                    BlockPos.fromLong(tag.getLong("RecruitmentPosition"))));
+            var recruitment=BlockPos.fromLong(tag.getLong("RecruitmentPosition"));
+            try{
+                var phase=tag.contains("Phase",NbtElement.STRING_TYPE)?Phase.valueOf(tag.getString("Phase")):Phase.INVITED;
+                var source=tag.contains("Source",NbtElement.LONG_TYPE)?BlockPos.fromLong(tag.getLong("Source")):recruitment;
+                var departure=tag.contains("DepartureX",NbtElement.DOUBLE_TYPE)
+                        &&tag.contains("DepartureY",NbtElement.DOUBLE_TYPE)&&tag.contains("DepartureZ",NbtElement.DOUBLE_TYPE)
+                        ?new Vec3d(tag.getDouble("DepartureX"),tag.getDouble("DepartureY"),tag.getDouble("DepartureZ"))
+                        :Vec3d.ofBottomCenter(recruitment);
+                var landing=tag.contains("Landing",NbtElement.LONG_TYPE)?BlockPos.fromLong(tag.getLong("Landing")):null;
+                long arrival=tag.contains("ArrivedAt",NbtElement.LONG_TYPE)?tag.getLong("ArrivedAt"):-1;
+                state.pending.putIfAbsent(id,new Invitation(id,tag.getUuid("Owner"),town,choice,recruitment,
+                        departure,source,phase,landing,arrival));
+            }catch(IllegalArgumentException ignored){
+                // Malformed state does not grant movement, employment or expiry.
+            }
         }
         return state;
     }
@@ -80,6 +141,13 @@ public final class SpecialistInvitations extends PersistentState {
             tag.putString("Role",invitation.choice().role().id());
             tag.putString("Quest",invitation.choice().questId());
             tag.putLong("RecruitmentPosition",invitation.recruitmentPosition().asLong());
+            tag.putDouble("DepartureX",invitation.departure().x);
+            tag.putDouble("DepartureY",invitation.departure().y);
+            tag.putDouble("DepartureZ",invitation.departure().z);
+            tag.putLong("Source",invitation.source().asLong());
+            tag.putString("Phase",invitation.phase().name());
+            if(invitation.landing()!=null)tag.putLong("Landing",invitation.landing().asLong());
+            if(invitation.arrivedAt()>=0)tag.putLong("ArrivedAt",invitation.arrivedAt());
             entries.add(tag);
         }
         nbt.put("Invitations",entries);

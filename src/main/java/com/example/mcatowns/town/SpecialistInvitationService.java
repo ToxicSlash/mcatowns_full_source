@@ -42,6 +42,6 @@ public final class SpecialistInvitationService {
                 ||TownManager.getTickContexts(world).stream().anyMatch(other->
                     TownSavedData.get(world,other.townId()).getResidents().contains(villager.getUuid())))return null;
         return new SpecialistInvitations.Invitation(villager.getUuid(),player.getUuid(),town.townId(),
-                receipt.choice(),player.getBlockPos());
+                receipt.choice(),player.getBlockPos(),player.getPos(),villager.getBlockPos());
     }
 }

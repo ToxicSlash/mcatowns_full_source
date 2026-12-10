@@ -1,0 +1,80 @@
+package com.example.mcatowns.town;
+
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import org.junit.jupiter.api.Test;
+
+import java.util.UUID;
+import static org.junit.jupiter.api.Assertions.*;
+
+class SpecialistTravelTest {
+    private final UUID id=new UUID(1,2),owner=new UUID(3,4);
+    private final BlockPos source=new BlockPos(10,65,12),landing=new BlockPos(200,70,300);
+    private final SpecialistIntroductionCatalog.Choice choice=SpecialistIntroductionCatalog.choices().get(0);
+    private SpecialistInvitations.Invitation invitation(){
+        return new SpecialistInvitations.Invitation(id,owner,"town",choice,source,
+                new Vec3d(10.125,65,12.875),source);
+    }
+    @Test void exactDistanceAndDeadline(){
+        assertFalse(SpecialistTravelPolicy.departed(49,0,0));
+        assertFalse(SpecialistTravelPolicy.departed(49.999,0,0));
+        assertTrue(SpecialistTravelPolicy.departed(50,0,0));
+        assertTrue(SpecialistTravelPolicy.departed(30,0,40));
+        assertFalse(SpecialistTravelPolicy.departed(Double.NaN,0,0));
+        assertFalse(SpecialistTravelPolicy.departed(Double.POSITIVE_INFINITY,0,0));
+        assertFalse(SpecialistTravelPolicy.expired(-1,Long.MAX_VALUE));
+        assertFalse(SpecialistTravelPolicy.expired(100,72099));
+        assertTrue(SpecialistTravelPolicy.expired(100,72100));
+        assertTrue(SpecialistTravelPolicy.expired(100,72101));
+        assertFalse(SpecialistTravelPolicy.expired(100,99));
+        assertEquals(Long.MAX_VALUE,SpecialistTravelPolicy.deadline(Long.MAX_VALUE-1));
+        assertTrue(SpecialistTravelPolicy.atLanding(0,0,0));
+        assertTrue(SpecialistTravelPolicy.atLanding(.25,-.25,.25));
+        assertFalse(SpecialistTravelPolicy.atLanding(.26,0,0));
+        assertFalse(SpecialistTravelPolicy.atLanding(0,Double.NaN,0));
+    }
+    @Test void monotonicTransitionsAndReopen(){
+        var state=new SpecialistInvitations();
+        var start=invitation();
+        assertTrue(state.add(start));
+        assertFalse(state.add(start));
+        assertNull(state.markArrived(start,100));
+        assertNull(state.markExpired(start,Long.MAX_VALUE));
+        var intent=state.beginTransfer(start,source,landing);
+        assertNotNull(intent);
+        assertNull(state.beginTransfer(start,source,landing));
+        assertNull(state.updateSource(start,source.up()));
+        state=SpecialistInvitations.fromNbt(state.writeNbt(new NbtCompound()));
+        assertEquals(intent,state.find(id));
+        var arrived=state.markArrived(state.find(id),100);
+        assertNotNull(arrived);
+        assertEquals(100,arrived.arrivedAt());
+        assertNull(state.markArrived(intent,200));
+        assertNull(state.markExpired(arrived,72099));
+        state=SpecialistInvitations.fromNbt(state.writeNbt(new NbtCompound()));
+        assertEquals(arrived,state.find(id));
+        var expired=state.markExpired(state.find(id),72100);
+        assertNotNull(expired);
+        assertEquals(SpecialistInvitations.Phase.EXPIRED,expired.phase());
+        assertEquals(arrived.arrivedAt(),expired.arrivedAt());
+        assertFalse(state.canAdd(id,"another-town"));
+        assertNull(state.markExpired(expired,72101));
+        assertEquals(expired,SpecialistInvitations.fromNbt(state.writeNbt(new NbtCompound())).find(id));
+    }
+    @Test void oldInvitationAndInvalidState(){
+        var state=new SpecialistInvitations();
+        assertTrue(state.add(invitation()));
+        var nbt=state.writeNbt(new NbtCompound());
+        var tag=nbt.getList("Invitations",NbtElement.COMPOUND_TYPE).getCompound(0);
+        for(String field:new String[]{"Phase","Source","DepartureX","DepartureY","DepartureZ"})tag.remove(field);
+        var old=SpecialistInvitations.fromNbt(nbt).find(id);
+        assertNotNull(old);
+        assertEquals(SpecialistInvitations.Phase.INVITED,old.phase());
+        assertEquals(source,old.source());
+        assertEquals(Vec3d.ofBottomCenter(source),old.departure());
+        tag.putString("Phase","ARRIVED");
+        assertNull(SpecialistInvitations.fromNbt(nbt).find(id));
+    }
+}
