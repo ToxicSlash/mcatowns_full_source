@@ -141,6 +141,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     require(InventoryHelper.count(player.getInventory(), crown) == 0, "Founding did not consume crown");
                     require(InventoryHelper.count(player.getInventory(), ModItems.BLUEPRINT_SCRAP) == 0, "Founding did not consume scraps");
                     require(data.getRegisteredBuildings().isEmpty(), "New town contains unexpected buildings");
+                    SpecialistClaimRestartFixture.inviteOwner(player,town,data);
                     System.out.println("TOWN_CONNECTED_FOUNDED_OK " + town.townId());
                     System.out.println("TOWN_CONNECTED_MCA_LINK " + MCAIntegration.getLinkDebug(world, town.anchor(), 16));
                     var mcaTown = MCAIntegration.findNearestTown(world, town.anchor(), 16).orElseThrow();
@@ -311,6 +312,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
         }
         if (phase.equals("owner_complete")) {
             visitor.changeGameMode(GameMode.SURVIVAL);
+            SpecialistClaimRestartFixture.rejectVisitor(visitor);
             require(!visitor.hasPermissionLevel(2) && !registry.isOwner(foundedTownId, visitor), "Visitor must not be privileged");
             visitor.getInventory().clear();
             visitor.getInventory().selectedSlot = 0;

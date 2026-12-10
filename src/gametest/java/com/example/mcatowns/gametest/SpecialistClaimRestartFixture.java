@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
 
 /** Real save/stop/reopen of the exact givers that completed the native claims.
@@ -62,6 +63,58 @@ final class SpecialistClaimRestartFixture {
         System.out.println("TOWN_NATIVE_SPECIALIST_WORLD_RESTART_READY roles=3 born=1");
     }
 
+    /** Exercise the real native claim receipt after the owner founds a town,
+     * before registering a single building, bed or employment slot. */
+    static void inviteOwner(net.minecraft.server.network.ServerPlayerEntity player,
+                            com.example.mcatowns.town.TownContext town,
+                            com.example.mcatowns.town.TownSavedData data){
+        var world=player.getServerWorld();
+        var giver=claimedArchitect(world);
+        var receipt=SpecialistCandidate.get(giver);
+        require(data.getRegisteredBuildings().isEmpty(),"Invitation fixture requires no buildings");
+        var residents=Set.copyOf(data.getResidents());
+        var original=player.getPos();
+        float yaw=player.getYaw(),pitch=player.getPitch();
+        var items=new java.util.ArrayList<net.minecraft.item.ItemStack>();
+        for(int i=0;i<player.getInventory().size();i++)items.add(player.getInventory().getStack(i).copy());
+        try{
+            player.teleport(world,giver.getX()+1,giver.getY(),giver.getZ(),yaw,pitch);
+            require(com.example.mcatowns.town.SpecialistInvitationService.canInvite(player,giver),"Actual claimant cannot invite without a bed");
+            require(com.example.mcatowns.town.SpecialistInvitationService.invite(player,giver),"Native claim invitation failed");
+            var entry=com.example.mcatowns.town.SpecialistInvitations.get(world).find(giver.getUuid());
+            require(entry!=null&&entry.owner().equals(player.getUuid())&&entry.townId().equals(town.townId())
+                    &&entry.choice().equals(receipt.choice())&&entry.recruitmentPosition().equals(player.getBlockPos()),
+                    "Incorrect owner-bound invitation");
+            require(!com.example.mcatowns.town.SpecialistInvitationService.invite(player,giver),"Duplicate invitation");
+            require(residents.equals(data.getResidents())&&!data.getSpecialists().containsKey(giver.getUuid()),"Invitation added employment");
+            for(int i=0;i<items.size();i++)require(net.minecraft.item.ItemStack.areEqual(items.get(i),player.getInventory().getStack(i)),"Invitation charged inventory");
+            System.out.println("TOWN_SPECIALIST_INVITATION_OWNER_OK");
+        }finally{player.teleport(world,original.x,original.y,original.z,yaw,pitch);}
+    }
+
+    static void rejectVisitor(net.minecraft.server.network.ServerPlayerEntity visitor){
+        var world=visitor.getServerWorld();
+        var giver=claimedArchitect(world);
+        var entry=com.example.mcatowns.town.SpecialistInvitations.get(world).find(giver.getUuid());
+        var original=visitor.getPos();
+        float yaw=visitor.getYaw(),pitch=visitor.getPitch();
+        try{
+            visitor.teleport(world,giver.getX()+1,giver.getY(),giver.getZ(),yaw,pitch);
+            require(entry!=null&&!entry.owner().equals(visitor.getUuid()),"Visitor invitation fixture missing");
+            require(!com.example.mcatowns.integration.QuestIntegration.introductionsComplete(visitor,giver.getUuid()),"Another player inherited native claim");
+            require(!com.example.mcatowns.town.SpecialistInvitationService.invite(visitor,giver),"Visitor stole invitation");
+            require(entry.equals(com.example.mcatowns.town.SpecialistInvitations.get(world).find(giver.getUuid())),"Visitor altered invitation");
+            System.out.println("TOWN_SPECIALIST_INVITATION_VISITOR_OK");
+        }finally{visitor.teleport(world,original.x,original.y,original.z,yaw,pitch);}
+    }
+
+    private static VillagerEntity claimedArchitect(ServerWorld world){
+        return world.getEntitiesByClass(VillagerEntity.class,new Box(PARK).expand(16),e->e.getCommandTags().contains(TAG))
+                .stream().filter(e->{var d=SpecialistCandidate.get(e);return d!=null&&d.choice()!=null&&d.claimant()!=null
+                        &&d.choice().role()==com.example.mcatowns.town.SpecialistType.ARCHITECT;})
+                .findFirst().orElseThrow(()->new IllegalStateException("Parked native claimed architect unavailable"));
+    }
+
     private static void snapshot(Properties target,int index,VillagerEntity villager){
         var origin=SpecialistOrigin.get(villager);
         var decision=SpecialistCandidate.get(villager);
@@ -102,9 +155,22 @@ final class SpecialistClaimRestartFixture {
                 snapshot(actual,i,villager);
             }
             require(expected.equals(actual),"Native claim persistence mismatch: expected="+expected+" actual="+actual);
+            var architect=claimedArchitect(world);
+            var receipt=SpecialistCandidate.get(architect);
+            var invitation=com.example.mcatowns.town.SpecialistInvitations.get(world).find(architect.getUuid());
+            require(invitation!=null&&invitation.owner().equals(receipt.claimant())
+                    &&invitation.choice().equals(receipt.choice())
+                    &&PlayerTownOwner.matches(world,invitation),"Invitation did not survive actual restart");
+            System.out.println("TOWN_SPECIALIST_INVITATION_RESTART_OK");
             System.out.println("TOWN_NATIVE_SPECIALIST_WORLD_RESTART_OK roles=3 born=1");
             server.stop(false);
         });
+    }
+    private static final class PlayerTownOwner{
+        static boolean matches(ServerWorld world,com.example.mcatowns.town.SpecialistInvitations.Invitation invitation){
+            return com.example.mcatowns.town.PlayerTownRegistry.get(world).getOwnedTown(invitation.owner())
+                    .map(t->t.townId().equals(invitation.townId())).orElse(false);
+        }
     }
     private static void require(boolean value,String message){if(!value)throw new IllegalStateException(message);}
 }
