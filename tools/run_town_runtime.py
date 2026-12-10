@@ -298,6 +298,33 @@ def main():
                     if marker not in restart_text:
                         raise RuntimeError("Missing restart proof: " + marker)
                 print("TOWN_PRODUCTION_RESTART_OK")
+                # Actual native structure generation in a separate bounded snowy
+                # flat world (not command-spawned villagers or assigned origin).
+                origin = root / "origin"
+                shutil.copytree(restart / "mods", origin / "mods")
+                shutil.copy2(launcher, origin / "server.jar")
+                (origin / "eula.txt").write_text("eula=true\n")
+                snowy = {"biome": "minecraft:snowy_plains", "features": False, "lakes": False,
+                         "layers": [{"block": "minecraft:bedrock", "height": 1},
+                                    {"block": "minecraft:stone", "height": 100},
+                                    {"block": "minecraft:dirt", "height": 3},
+                                    {"block": "minecraft:grass_block", "height": 1}],
+                         "structure_overrides": ["minecraft:villages", "minecraft:igloos"]}
+                (origin / "server.properties").write_text(
+                    "server-ip=127.0.0.1\nserver-port=0\nonline-mode=true\nlevel-type=minecraft:flat\n"
+                    "level-seed=492071\ngenerate-structures=true\nview-distance=3\nsimulation-distance=3\n"
+                    "generator-settings=" + json.dumps(snowy, separators=(",", ":")) + "\n")
+                origin_log = OUT / "generated-specialist-origin.log"
+                try:
+                    execute(["java", "-Xmx3G", "-Dtown.test.generatedOrigin=true", "-jar",
+                             str(origin / "server.jar"), "nogui"], origin, origin_log, 420)
+                    proof = origin_log.read_text(encoding="utf-8", errors="replace")
+                    for marker in ("TOWN_GENERATED_VILLAGE_ORIGIN_OK", "TOWN_GENERATED_IGLOO_ORIGIN_OK"):
+                        if marker not in proof:
+                            raise RuntimeError("Missing generated origin proof: " + marker)
+                finally:
+                    if origin_log.is_file():
+                        print(origin_log.read_text(encoding="utf-8", errors="replace")[-20000:])
             else:
                 (run / "options.txt").write_text("version:3465\nonboardAccessibility:false\npauseOnLostFocus:false\n", encoding="utf-8")
                 project = root / "probe"
