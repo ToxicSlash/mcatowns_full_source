@@ -150,11 +150,11 @@ public final class VillagerRecruitmentService {
         return home == null ? null : home.bed();
     }
 
-    private record RecruitmentHome(UUID buildingId, net.minecraft.util.math.BlockPos bed,
+    record RecruitmentHome(UUID buildingId, net.minecraft.util.math.BlockPos bed,
                                    net.minecraft.util.math.BlockPos landing,
                                    List<net.minecraft.util.math.BlockPos> footprint) { }
 
-    private static boolean alreadyResidentElsewhere(ServerPlayerEntity player, TownContext own, UUID id) {
+    static boolean alreadyResidentElsewhere(ServerPlayerEntity player, TownContext own, UUID id) {
         var world = player.getServerWorld();
         return TownManager.getTickContexts(world).stream().anyMatch(town -> !town.townId().equals(own.townId())
                 && TownSavedData.get(world, town.townId()).getResidents().contains(id));
@@ -163,6 +163,10 @@ public final class VillagerRecruitmentService {
     /** Inspect only already loaded registered residences. Native bed tickets,
      * rather than abstract population capacity alone, decide accommodation. */
     private static RecruitmentHome findHome(ServerPlayerEntity player, TownSavedData data, VillagerEntity villager) {
+        return findHome(player,data,villager,false);
+    }
+
+    static RecruitmentHome findHome(ServerPlayerEntity player,TownSavedData data,VillagerEntity villager,boolean specialist) {
         var world = player.getServerWorld();
         for (var building : data.getRegisteredBuildings()) {
             if (!"residence".equals(building.type())
@@ -171,7 +175,7 @@ public final class VillagerRecruitmentService {
                     || !TownBuildingService.buildingBoundsLoaded(world, building)) continue;
             var footprint = TownBuildingService.residenceFootprint(world, building.anchor());
             for (var bed : footprint) {
-                if (!world.isChunkLoaded(bed)) continue;
+                if (!world.isChunkLoaded(bed) || specialist && data.specialistBedReserved(bed)) continue;
                 var state = world.getBlockState(bed);
                 if (!(state.getBlock() instanceof net.minecraft.block.BedBlock)
                         || state.get(net.minecraft.block.BedBlock.PART) != net.minecraft.block.enums.BedPart.HEAD

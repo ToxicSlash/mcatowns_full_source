@@ -59,6 +59,42 @@ class TownSpecialistEligibilityTest {
     }
 
     @Test
+    void arrivedRegistrationIsAtomicAndReservesExactHomeAndWorkplace(){
+        var data=TownSavedData.create();
+        data.advanceTo(TownRank.HAMLET);
+        data.setProgressionCapacities(4,0);
+        var id=UUID.randomUUID();
+        var bed=new BlockPos(1,64,1);
+        var home=RegisteredTownBuilding.legacy("residence",bed);
+        var office=RegisteredTownBuilding.legacy("civic_office",bed.east(5));
+        assertTrue(data.registerBuilding(home));
+        assertTrue(data.registerBuilding(office));
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        java.util.function.BooleanSupplier success=()->{calls.incrementAndGet();return true;};
+        assertFalse(data.registerArrivedSpecialist(id,SpecialistType.BLACKSMITH,home.id(),bed,List.of(bed),office.id(),success));
+        assertFalse(data.registerArrivedSpecialist(id,SpecialistType.ARCHITECT,home.id(),bed,List.of(bed.up()),office.id(),success));
+        assertEquals(0,calls.get());
+        assertFalse(data.registerArrivedSpecialist(id,SpecialistType.ARCHITECT,home.id(),bed,List.of(bed),office.id(),()->false));
+        assertTrue(data.getResidents().isEmpty());
+        assertNull(data.getSpecialistHome(id));
+        assertTrue(data.getBuildingAt(office.anchor()).workers().isEmpty());
+        assertTrue(data.registerArrivedSpecialist(id,SpecialistType.ARCHITECT,home.id(),bed,List.of(bed),office.id(),success));
+        assertEquals(1,calls.get());
+        assertEquals("architect",data.getSpecialists().get(id));
+        assertEquals(new TownSavedData.SpecialistHome(home.id(),bed),data.getSpecialistHome(id));
+        assertEquals(List.of(id),data.getBuildingAt(office.anchor()).workers());
+        assertFalse(data.registerArrivedSpecialist(id,SpecialistType.ARCHITECT,home.id(),bed,List.of(bed),office.id(),success));
+        var smith=RegisteredTownBuilding.legacy("blacksmith",bed.east(10));
+        assertTrue(data.registerBuilding(smith));
+        assertFalse(data.registerArrivedSpecialist(UUID.randomUUID(),SpecialistType.BLACKSMITH,home.id(),bed,List.of(bed),smith.id(),success));
+        assertEquals(1,calls.get());
+        var restored=TownSavedData.fromNbt(data.writeNbt(new net.minecraft.nbt.NbtCompound()));
+        assertEquals(data.getSpecialistHome(id),restored.getSpecialistHome(id));
+        assertEquals(List.of(id),restored.getBuildingAt(office.anchor()).workers());
+        assertTrue(restored.getResidents().contains(id));
+    }
+
+    @Test
     void existingSpecialistResearchUsesSavedRoleAndAValidMatchingWorkplace() {
         var data = TownSavedData.create();
         data.setProgressionCapacities(4, 0);

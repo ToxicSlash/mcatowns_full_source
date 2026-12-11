@@ -828,6 +828,51 @@ public class TownSavedData extends PersistentState {
                 && specialists.size() < townRank.maxSpecialists();
     }
 
+    /** Validate the entire registration before invoking the native home reservation.
+     * The callback runs synchronously on the owning server thread, with no Towns
+     * mutation on failure. Existing direct/legacy service callers are unchanged.
+     */
+    boolean registerArrivedSpecialist(UUID id, SpecialistType role, UUID homeId, BlockPos bed,
+                                      List<BlockPos> footprint, UUID workplaceId,
+                                      java.util.function.BooleanSupplier reserveNativeHome) {
+        if(!canAddSpecialist(id,role)||homeId==null||bed==null||footprint==null
+                ||workplaceId==null||reserveNativeHome==null)return false;
+        var home=registeredBuildings.values().stream().filter(b->homeId.equals(b.id())).findFirst().orElse(null);
+        var workplace=registeredBuildings.values().stream().filter(b->workplaceId.equals(b.id())).findFirst().orElse(null);
+        if(home==null||!"residence".equals(home.type())||!registrationUsable(home)
+                ||workplace==null||!role.workplace().equals(workplace.type())||!registrationUsable(workplace))return false;
+        var definition=TownBuildingDefinition.get(workplace.type());
+        if(definition==null||definition.workersRequired()<=workplace.workers().size())return false;
+        if(specialistBedReserved(bed))return false;
+        var cells=footprint.stream().filter(Objects::nonNull).map(BlockPos::toImmutable).distinct()
+                .limit(MAX_BUILDING_FOOTPRINT).sorted(Comparator.comparingLong(BlockPos::asLong)).toList();
+        if(!cells.contains(bed))return false;
+        // A native failure must not grant a resident, workplace, service or charge.
+        if(!reserveNativeHome.getAsBoolean())return false;
+        // All checks above and writes below execute in one server-thread call.
+        specialists.put(id,role.id());
+        specialistCount=specialists.size();
+        residents.add(id);
+        buildingFootprints.put(homeId,cells);
+        specialistHomes.put(id,new SpecialistHome(homeId,bed));
+        var workers=new ArrayList<>(workplace.workers());
+        workers.add(id);
+        registeredBuildings.put(workplace.anchor().asLong(),TownWorkforceSystem.withStaffing(workplace,workers));
+        population=residents.size();
+        markDirty();
+        TownWorkforceSystem.refresh(this);
+        return true;
+    }
+
+    boolean specialistBedReserved(BlockPos bed){
+        return specialistHomes.values().stream().anyMatch(home->home.bed().equals(bed));
+    }
+
+    private static boolean registrationUsable(RegisteredTownBuilding building){
+        return building.status()!=BuildingStatus.NEEDS_INSPECTION
+                &&building.status()!=BuildingStatus.INFRASTRUCTURE_BLOCKED;
+    }
+
     public boolean addSpecialist(UUID id, String type) {
         SpecialistType specialist = SpecialistType.fromId(type);
         if (!canAddSpecialist(id, specialist)) return false;
