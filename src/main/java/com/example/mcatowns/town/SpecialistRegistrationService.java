@@ -34,9 +34,11 @@ public final class SpecialistRegistrationService {
                 home.buildingId(),home.bed(),home.footprint(),plan.workplace().id(),
                 ()->MCAIntegration.recruitResident(player,villager,home.bed(),home.landing(),true));
         if(!committed)return Result.NATIVE_HOME_FAILED;
+        // Terminal record is deliberately retained. If the invitation file
+        // survives a crash but the town file does not, fail closed instead of
+        // offering a second paid employment transaction.
+        SpecialistInvitations.get(world).markCommitted(plan.entry());
         if(!player.getAbilities().creativeMode)InventoryHelper.remove(player.getInventory(),TownMoney.feeCoin(),plan.cost());
-        // Keep pending state until the scheduler sees committed resident
-        // membership; do not let an earlier queue write erase the only intent.
         FarmWeedMaintenanceService.refreshTown(world,plan.town(),plan.data());
         return Result.REGISTERED;
     }
@@ -55,6 +57,8 @@ public final class SpecialistRegistrationService {
         if(entry.phase()==SpecialistInvitations.Phase.EXPIRED||entry.due(world.getServer().getOverworld().getTime()))
             return rejected(Result.EXPIRED);
         if(entry.phase()!=SpecialistInvitations.Phase.ARRIVED)return rejected(Result.NOT_ELIGIBLE);
+        var witness=SpecialistArrival.get(villager);
+        if(witness==null||!witness.matches(entry)||witness.time()!=entry.arrivedAt())return rejected(Result.NOT_ELIGIBLE);
         var registry=PlayerTownRegistry.get(world);
         var town=registry.getTownById(entry.townId()).orElse(null);
         if(town==null||!registry.isOwner(entry.townId(),player)

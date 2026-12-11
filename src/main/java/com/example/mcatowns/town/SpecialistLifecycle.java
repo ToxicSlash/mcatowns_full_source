@@ -82,7 +82,7 @@ public final class SpecialistLifecycle {
             var entry=state.find(lease.id());
             var owner=world.getServer().getPlayerManager().getPlayer(lease.owner());
             if(now>=lease.until()||entry==null||owner==null||owner.getWorld()!=world
-                    ||entry.phase()==SpecialistInvitations.Phase.ARRIVED||entry.phase()==SpecialistInvitations.Phase.EXPIRED){
+                    ||entry.phase()==SpecialistInvitations.Phase.ARRIVED||entry.terminal()){
                 release(world,lease);active.remove();
             }
         }
@@ -103,9 +103,19 @@ public final class SpecialistLifecycle {
             }
             var data=TownSavedData.get(world,entry.townId());
             if(data.getResidents().contains(id)){
-                // A committed employment wins over stale pending state.
-                finish(world,runtime,state,entry);
+                // Retain a committed terminal record after registration:
+                // an invitation save newer than town data cannot invite again.
+                stopLease(world,runtime,id);
+                runtime.attempted.remove(id);
+                if(entry.phase()==SpecialistInvitations.Phase.ARRIVED)state.markCommitted(entry);
+                else finish(world,runtime,state,entry);
                 continue;
+            }
+            if(world.getEntity(id) instanceof VillagerEntity npc&&SpecialistArrival.get(npc)!=null
+                    &&!entry.terminal()){
+                SpecialistRelocationService.reconcileLoaded(world,state,entry,now);
+                entry=state.find(id);
+                if(entry==null)continue;
             }
             if(entry.due(now)){
                 entry=state.markExpired(entry,now);
@@ -116,6 +126,7 @@ public final class SpecialistLifecycle {
                 continue;
             }
             if(entry.phase()==SpecialistInvitations.Phase.ARRIVED){
+                SpecialistRelocationService.reconcileLoaded(world,state,entry,now);
                 stopLease(world,runtime,id);
                 continue;
             }

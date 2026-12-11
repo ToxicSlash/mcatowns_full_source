@@ -102,6 +102,40 @@ class SpecialistTravelTest {
         assertTrue(state.remove(expired));
         assertFalse(state.canAdd(new UUID(9,10),"town"));
     }
+    @Test void savedArrivalRecoversOlderQueueWithoutResettingDeadline(){
+        var state=new SpecialistInvitations();
+        var start=invitation();
+        assertTrue(state.add(start));
+        var witness=SpecialistArrival.of(start,landing,100);
+        var tag=new NbtCompound();
+        SpecialistArrival.write(tag,witness);
+        var restored=SpecialistArrival.read(tag,new SpecialistCandidate.Decision(choice,owner));
+        assertEquals(witness,restored);
+        assertNull(SpecialistArrival.read(tag,new SpecialistCandidate.Decision(choice,new UUID(9,9))));
+        assertNull(state.recoverArrival(start,witness,99));
+        var arrived=state.recoverArrival(start,restored,200);
+        assertEquals(100,arrived.arrivedAt());
+        assertFalse(arrived.due(72099));
+        assertTrue(arrived.due(72100));
+        assertNull(state.recoverArrival(start,witness,500));
+        var earlier=SpecialistArrival.of(arrived,landing,90);
+        var corrected=state.recoverArrival(arrived,earlier,300);
+        assertEquals(90,corrected.arrivedAt());
+        var later=SpecialistArrival.of(corrected,landing,200);
+        var unchanged=state.recoverArrival(corrected,later,300);
+        assertEquals(90,unchanged.arrivedAt());
+        assertNull(state.recoverArrival(unchanged,SpecialistArrival.of(unchanged,landing.up(),90),300));
+        var committed=state.markCommitted(unchanged);
+        assertNotNull(committed);
+        assertTrue(committed.terminal());
+        assertFalse(committed.due(Long.MAX_VALUE));
+        assertFalse(state.canAdd(id,"town"));
+        assertTrue(state.nextBatch(100).isEmpty());
+        state=SpecialistInvitations.fromNbt(state.writeNbt(new NbtCompound()));
+        assertEquals(committed,state.find(id));
+        assertNull(state.recoverArrival(committed,witness,300));
+        assertNull(state.markExpired(committed,Long.MAX_VALUE));
+    }
     @Test void oldInvitationAndInvalidState(){
         var state=new SpecialistInvitations();
         assertTrue(state.add(invitation()));

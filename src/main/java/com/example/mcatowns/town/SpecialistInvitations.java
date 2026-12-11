@@ -26,7 +26,7 @@ public final class SpecialistInvitations extends PersistentState {
     private final ArrayDeque<UUID> work=new ArrayDeque<>();
     private final Map<String,Integer> activeByTown=new HashMap<>();
 
-    public enum Phase { INVITED, TRANSFER_INTENT, ARRIVED, EXPIRED }
+    public enum Phase { INVITED, TRANSFER_INTENT, ARRIVED, EXPIRED, COMMITTED }
 
     public record Invitation(UUID villager, UUID owner, String townId,
                              SpecialistIntroductionCatalog.Choice choice, BlockPos recruitmentPosition,
@@ -37,7 +37,7 @@ public final class SpecialistInvitations extends PersistentState {
             if(landing!=null)landing=landing.toImmutable();
             if(!Double.isFinite(departure.x)||!Double.isFinite(departure.y)||!Double.isFinite(departure.z)
                     ||phase==null||(phase==Phase.INVITED)!=(landing==null)
-                    ||((phase==Phase.ARRIVED||phase==Phase.EXPIRED)!=(arrivedAt>=0)))
+                    ||((phase==Phase.ARRIVED||phase==Phase.EXPIRED||phase==Phase.COMMITTED)!=(arrivedAt>=0)))
                 throw new IllegalArgumentException("Invalid invitation lifecycle");
         }
         public Invitation(UUID villager,UUID owner,String townId,SpecialistIntroductionCatalog.Choice choice,
@@ -52,6 +52,7 @@ public final class SpecialistInvitations extends PersistentState {
         Invitation with(Phase next,BlockPos newSource,BlockPos newLanding,long arrival){
             return new Invitation(villager,owner,townId,choice,recruitmentPosition,departure,newSource,next,newLanding,arrival);
         }
+        public boolean terminal(){return phase==Phase.EXPIRED||phase==Phase.COMMITTED;}
         public boolean due(long now){return phase==Phase.ARRIVED&&SpecialistTravelPolicy.expired(arrivedAt,now);}
     }
 
@@ -78,12 +79,12 @@ public final class SpecialistInvitations extends PersistentState {
     }
 
     private void indexActive(Invitation entry){
-        if(entry.phase()==Phase.EXPIRED)return;
+        if(entry.terminal())return;
         work.addLast(entry.villager());
         activeByTown.merge(entry.townId(),1,Integer::sum);
     }
     private void unindexActive(Invitation entry){
-        if(entry.phase()==Phase.EXPIRED)return;
+        if(entry.terminal())return;
         work.remove(entry.villager());
         activeByTown.computeIfPresent(entry.townId(),(id,count)->count<=1?null:count-1);
     }
@@ -110,7 +111,7 @@ public final class SpecialistInvitations extends PersistentState {
     private Invitation replace(Invitation expected,Invitation next){
         if(expected==null||!expected.equals(pending.get(expected.villager())))return null;
         pending.put(expected.villager(),next);
-        if(expected.phase()!=Phase.EXPIRED&&next.phase()==Phase.EXPIRED)unindexActive(expected);
+        if(!expected.terminal()&&next.terminal())unindexActive(expected);
         markDirty();
         return next;
     }
@@ -126,6 +127,18 @@ public final class SpecialistInvitations extends PersistentState {
     Invitation markArrived(Invitation expected,long now){
         if(expected==null||expected.phase()!=Phase.TRANSFER_INTENT||now<0)return null;
         return replace(expected,expected.with(Phase.ARRIVED,expected.source(),expected.landing(),now));
+    }
+    /** Reconcile an entity save newer than the queue, never reset the clock.
+     * Identity comparison includes the original invitation and planned landing. */
+    Invitation recoverArrival(Invitation expected,SpecialistArrival witness,long now){
+        if(expected==null||expected.terminal()||witness==null||!witness.matches(expected)
+                ||witness.time()>now)return null;
+        long at=expected.phase()==Phase.ARRIVED?Math.min(expected.arrivedAt(),witness.time()):witness.time();
+        return replace(expected,expected.with(Phase.ARRIVED,expected.source(),witness.landing(),at));
+    }
+    Invitation markCommitted(Invitation expected){
+        if(expected==null||expected.phase()!=Phase.ARRIVED)return null;
+        return replace(expected,expected.with(Phase.COMMITTED,expected.source(),expected.landing(),expected.arrivedAt()));
     }
     Invitation markExpired(Invitation expected,long now){
         if(expected==null||!expected.due(now))return null;

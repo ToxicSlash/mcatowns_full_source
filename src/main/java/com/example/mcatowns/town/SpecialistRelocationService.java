@@ -22,11 +22,18 @@ public final class SpecialistRelocationService {
         if(!world.getServer().isOnThread())return Result.REJECTED;
         var state=SpecialistInvitations.get(world);
         var entry=state.find(candidate);
-        if(entry==null||!entry.owner().equals(owner.getUuid())||entry.phase()==SpecialistInvitations.Phase.EXPIRED)return Result.REJECTED;
+        if(entry==null||!entry.owner().equals(owner.getUuid())||entry.terminal())return Result.REJECTED;
         var registry=PlayerTownRegistry.get(world);
         var town=registry.getTownById(entry.townId()).orElse(null);
         if(town==null||!registry.isOwner(entry.townId(),owner))return Result.REJECTED;
-        if(entry.phase()==SpecialistInvitations.Phase.ARRIVED)return Result.ALREADY_ARRIVED;
+        long now=world.getServer().getOverworld().getTime();
+        if(entry.phase()==SpecialistInvitations.Phase.ARRIVED){
+            return reconcileLoaded(world,state,entry,now)?Result.ALREADY_ARRIVED:Result.DESTINATION_UNREADY;
+        }
+        var loaded=world.getEntity(candidate);
+        if(loaded instanceof VillagerEntity npc&&valid(entry,npc)&&SpecialistArrival.get(npc)!=null){
+            return reconcileLoaded(world,state,entry,now)?Result.ALREADY_ARRIVED:Result.REJECTED;
+        }
         if(entry.phase()==SpecialistInvitations.Phase.INVITED){
             var delta=owner.getPos().subtract(entry.departure());
             if(!SpecialistTravelPolicy.departed(delta.x,delta.y,delta.z))return Result.NOT_DEPARTED;
@@ -50,8 +57,31 @@ public final class SpecialistRelocationService {
             villager.requestTeleport(landing.getX()+.5,landing.getY(),landing.getZ()+.5);
             if(!atLanding(villager,landing))return Result.DESTINATION_UNREADY;
         }
-        long now=world.getServer().getOverworld().getTime();
+        if(!SpecialistArrival.record(villager,SpecialistArrival.of(entry,landing,now)))return Result.REJECTED;
         return state.markArrived(entry,now)==null?Result.REJECTED:Result.ARRIVED;
+    }
+
+    /** Queue newer than entity: recover only the original source chunk or
+     * already-confirmed landing. No teleport of a normally wandering NPC
+     * with an existing valid receipt. No forced loads for recovery. */
+    static boolean reconcileLoaded(ServerWorld world,SpecialistInvitations state,SpecialistInvitations.Invitation entry,long now){
+        if(entry.terminal()||!(world.getEntity(entry.villager()) instanceof VillagerEntity villager)||!valid(entry,villager))return false;
+        var witness=SpecialistArrival.get(villager);
+        if(witness!=null){
+            if(!witness.matches(entry)||witness.time()>now)return false;
+            if(entry.phase()==SpecialistInvitations.Phase.ARRIVED&&entry.arrivedAt()==witness.time())return true;
+            return state.recoverArrival(entry,witness,now)!=null;
+        }
+        if(entry.phase()!=SpecialistInvitations.Phase.ARRIVED||entry.due(now)||entry.arrivedAt()>now)return false;
+        var landing=entry.landing();
+        if(!atLanding(villager,landing)){
+            if(!new net.minecraft.util.math.ChunkPos(villager.getBlockPos()).equals(new net.minecraft.util.math.ChunkPos(entry.source()))
+                    ||!safe(world,villager,landing))return false;
+            villager.getNavigation().stop();
+            villager.requestTeleport(landing.getX()+.5,landing.getY(),landing.getZ()+.5);
+            if(!atLanding(villager,landing))return false;
+        }
+        return SpecialistArrival.record(villager,SpecialistArrival.of(entry,landing,entry.arrivedAt()));
     }
     static boolean valid(SpecialistInvitations.Invitation entry,VillagerEntity villager){
         return villager.isAlive()&&!villager.isBaby()&&!villager.hasVehicle()&&!villager.hasPassengers()

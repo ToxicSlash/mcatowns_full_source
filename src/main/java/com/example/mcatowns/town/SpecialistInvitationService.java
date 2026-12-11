@@ -25,6 +25,7 @@ public final class SpecialistInvitationService {
         if(player==null||villager==null)return null;
         var world=player.getServerWorld();
         if(!world.getServer().isOnThread()||world.getEntity(villager.getUuid())!=villager
+                ||SpecialistArrival.get(villager)!=null
                 ||!VillagerRecruitmentService.canInteract(player,villager)
                 ||!Registries.ENTITY_TYPE.getId(villager.getType()).getNamespace().equals("mca"))return null;
         var receipt=SpecialistCandidate.get(villager);
