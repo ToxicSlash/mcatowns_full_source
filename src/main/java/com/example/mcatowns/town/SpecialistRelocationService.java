@@ -54,7 +54,11 @@ public final class SpecialistRelocationService {
         return state.markArrived(entry,now)==null?Result.REJECTED:Result.ARRIVED;
     }
     static boolean valid(SpecialistInvitations.Invitation entry,VillagerEntity villager){
-        if(!villager.isAlive()||villager.isBaby()||villager.hasVehicle()||villager.hasPassengers()
+        return villager.isAlive()&&!villager.isBaby()&&!villager.hasVehicle()&&!villager.hasPassengers()
+                &&matchesReceipt(entry,villager);
+    }
+    static boolean matchesReceipt(SpecialistInvitations.Invitation entry,VillagerEntity villager){
+        if(!entry.villager().equals(villager.getUuid())
                 ||!Registries.ENTITY_TYPE.getId(villager.getType()).getNamespace().equals("mca"))return false;
         var receipt=SpecialistCandidate.get(villager);
         var origin=SpecialistOrigin.get(villager);

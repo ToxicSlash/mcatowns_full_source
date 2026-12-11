@@ -24,6 +24,7 @@ public final class SpecialistInvitations extends PersistentState {
     static final int MAX_PER_TOWN=4;
     private final Map<UUID,Invitation> pending=new HashMap<>();
     private final ArrayDeque<UUID> work=new ArrayDeque<>();
+    private final Map<String,Integer> activeByTown=new HashMap<>();
 
     public enum Phase { INVITED, TRANSFER_INTENT, ARRIVED, EXPIRED }
 
@@ -63,17 +64,28 @@ public final class SpecialistInvitations extends PersistentState {
 
     boolean canAdd(UUID villager,String townId){
         if(villager==null||townId==null||townId.isBlank()||pending.containsKey(villager))return false;
-        return pending.values().stream().filter(entry->entry.phase()!=Phase.EXPIRED&&entry.townId().equals(townId)).limit(MAX_PER_TOWN).count()<MAX_PER_TOWN;
+        return activeByTown.getOrDefault(townId,0)<MAX_PER_TOWN;
     }
 
     boolean add(Invitation invitation){
-        if(invitation==null||invitation.owner()==null||invitation.choice()==null
+        if(invitation==null||invitation.phase()!=Phase.INVITED||invitation.owner()==null||invitation.choice()==null
                 ||!SpecialistIntroductionCatalog.choices().contains(invitation.choice())
                 ||!canAdd(invitation.villager(),invitation.townId()))return false;
         pending.put(invitation.villager(),invitation);
-        work.addLast(invitation.villager());
+        indexActive(invitation);
         markDirty();
         return true;
+    }
+
+    private void indexActive(Invitation entry){
+        if(entry.phase()==Phase.EXPIRED)return;
+        work.addLast(entry.villager());
+        activeByTown.merge(entry.townId(),1,Integer::sum);
+    }
+    private void unindexActive(Invitation entry){
+        if(entry.phase()==Phase.EXPIRED)return;
+        work.remove(entry.villager());
+        activeByTown.computeIfPresent(entry.townId(),(id,count)->count<=1?null:count-1);
     }
 
     /** Bounded round-robin of actual pending records, not world/entity scans. */
@@ -89,7 +101,7 @@ public final class SpecialistInvitations extends PersistentState {
     }
     boolean remove(Invitation expected){
         if(expected==null||!pending.remove(expected.villager(),expected))return false;
-        work.remove(expected.villager());
+        unindexActive(expected);
         markDirty();
         return true;
     }
@@ -98,6 +110,7 @@ public final class SpecialistInvitations extends PersistentState {
     private Invitation replace(Invitation expected,Invitation next){
         if(expected==null||!expected.equals(pending.get(expected.villager())))return null;
         pending.put(expected.villager(),next);
+        if(expected.phase()!=Phase.EXPIRED&&next.phase()==Phase.EXPIRED)unindexActive(expected);
         markDirty();
         return next;
     }
@@ -151,7 +164,7 @@ public final class SpecialistInvitations extends PersistentState {
                 // Malformed state does not grant movement, employment or expiry.
             }
         }
-        state.work.addAll(state.pending.keySet());
+        state.pending.values().forEach(state::indexActive);
         return state;
     }
 

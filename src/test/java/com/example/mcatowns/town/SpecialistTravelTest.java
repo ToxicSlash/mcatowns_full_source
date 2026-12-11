@@ -79,6 +79,29 @@ class SpecialistTravelTest {
         assertEquals(java.util.List.of(other),state.nextBatch(100));
         assertEquals(java.util.List.of(other),SpecialistInvitations.fromNbt(state.writeNbt(new NbtCompound())).nextBatch(100));
     }
+    @Test void expiredTombstonesDoNotConsumeActiveQueueOrTownCapacity(){
+        var state=new SpecialistInvitations();
+        var start=invitation();
+        assertTrue(state.add(start));
+        for(int i=0;i<3;i++)assertTrue(state.add(new SpecialistInvitations.Invitation(new UUID(7,i),owner,"town",choice,source)));
+        UUID next=new UUID(8,9);
+        assertFalse(state.canAdd(next,"town"));
+        var intent=state.beginTransfer(start,source,landing);
+        var arrived=state.markArrived(intent,0);
+        var expired=state.markExpired(arrived,72000);
+        assertNotNull(expired);
+        assertEquals(3,state.nextBatch(100).size());
+        assertFalse(state.nextBatch(100).contains(expired));
+        assertTrue(state.canAdd(next,"town"));
+        assertFalse(state.canAdd(id,"other-town"));
+        state=SpecialistInvitations.fromNbt(state.writeNbt(new NbtCompound()));
+        assertEquals(expired,state.find(id));
+        assertEquals(3,state.nextBatch(100).size());
+        assertTrue(state.add(new SpecialistInvitations.Invitation(next,owner,"town",choice,source)));
+        assertFalse(state.canAdd(new UUID(9,10),"town"));
+        assertTrue(state.remove(expired));
+        assertFalse(state.canAdd(new UUID(9,10),"town"));
+    }
     @Test void oldInvitationAndInvalidState(){
         var state=new SpecialistInvitations();
         assertTrue(state.add(invitation()));

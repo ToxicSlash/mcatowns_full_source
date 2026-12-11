@@ -26,6 +26,7 @@ public final class SpecialistLifecycle {
         // One readiness attempt per owner session.
         // Missing/dead source cannot cause endless background chunk requests.
         final Map<UUID,UUID> attempted=new HashMap<>();
+        final Set<UUID> expiryChecks=new LinkedHashSet<>();
     }
     private static final Map<ServerWorld,Runtime> RUNTIMES=new IdentityHashMap<>();
     private static boolean registered;
@@ -52,13 +53,23 @@ public final class SpecialistLifecycle {
         ServerEntityEvents.ENTITY_UNLOAD.register((entity,world)->{
             if(!(entity instanceof VillagerEntity villager)||SpecialistCandidate.get(villager)==null)return;
             var state=SpecialistInvitations.get(world);
+            var runtime=RUNTIMES.get(world);
+            if(runtime!=null)runtime.expiryChecks.remove(villager.getUuid());
             var entry=state.find(villager.getUuid());
             if(entry!=null&&entry.phase()==SpecialistInvitations.Phase.INVITED
                     &&SpecialistRelocationService.valid(entry,villager))
                 state.updateSource(entry,villager.getBlockPos());
         });
-        // No mutation/discard inside the entity-manager load callback. The
-        // bounded world-tick pass reconciles loaded entities and due entries.
+        ServerEntityEvents.ENTITY_LOAD.register((entity,world)->{
+            if(!(entity instanceof VillagerEntity villager)||SpecialistCandidate.get(villager)==null)return;
+            var entry=SpecialistInvitations.get(world).find(villager.getUuid());
+            if(entry==null)return;
+            long now=world.getServer().getOverworld().getTime();
+            if(entry.phase()==SpecialistInvitations.Phase.EXPIRED||entry.due(now))
+                RUNTIMES.computeIfAbsent(world,w->new Runtime()).expiryChecks.add(villager.getUuid());
+        });
+        // Entity-manager callbacks only queue identity; destructive cleanup
+        // happens after world ticking. Expired unloaded tombstones do not tick.
     }
 
     static void tick(ServerWorld world){
@@ -76,6 +87,11 @@ public final class SpecialistLifecycle {
             }
         }
         if(Math.floorMod(now,20)!=0)return;
+        // Copy at most one batch before discard: unload callbacks may remove
+        // IDs from this same set, so never hold its iterator across callbacks.
+        var expiredIds=runtime.expiryChecks.stream().limit(BATCH).toList();
+        runtime.expiryChecks.removeAll(expiredIds);
+        for(var id:expiredIds)cleanupExpired(world,runtime,state,id,now);
         var registry=PlayerTownRegistry.get(world);
         for(var entry:state.nextBatch(BATCH)){
             UUID id=entry.villager();
@@ -96,14 +112,7 @@ public final class SpecialistLifecycle {
                 if(entry==null)continue;
             }
             if(entry.phase()==SpecialistInvitations.Phase.EXPIRED){
-                stopLease(world,runtime,id);
-                var entity=world.getEntity(id);
-                if(entity instanceof VillagerEntity villager&&SpecialistRelocationService.valid(entry,villager)
-                        &&!residentAnywhere(world,id)){
-                    // Keep the tombstone: entity and PersistentState files can
-                    // be saved independently. A restored expired NPC is still denied.
-                    villager.discard();
-                }
+                cleanupExpired(world,runtime,state,id,now);
                 continue;
             }
             if(entry.phase()==SpecialistInvitations.Phase.ARRIVED){
@@ -129,6 +138,29 @@ public final class SpecialistLifecycle {
                 stopLease(world,runtime,id);
             }
         }
+    }
+    private static void cleanupExpired(ServerWorld world,Runtime runtime,SpecialistInvitations state,UUID id,long now){
+        var entry=state.find(id);
+        if(entry==null||!(entry.phase()==SpecialistInvitations.Phase.EXPIRED||entry.due(now)))return;
+        if(residentAnywhere(world,id)){
+            // A saved employment always wins over an old expiry record.
+            finish(world,runtime,state,entry);
+            return;
+        }
+        if(entry.due(now))entry=state.markExpired(entry,now);
+        if(entry==null||entry.phase()!=SpecialistInvitations.Phase.EXPIRED)return;
+        stopLease(world,runtime,id);
+        runtime.attempted.remove(id);
+        var entity=world.getEntity(id);
+        if(entity instanceof VillagerEntity villager&&SpecialistRelocationService.matchesReceipt(entry,villager)
+                &&villager.isAlive()){
+            // A mount/passenger state must not prevent expiry forever. Do not
+            // remove any other entity: dismount this one before discard.
+            villager.stopRiding();
+            villager.removeAllPassengers();
+            villager.discard();
+        }
+        // Retain only the persistent identity tombstone, not recurring work.
     }
     private static boolean residentAnywhere(ServerWorld world,UUID id){
         // Destructive cleanup is rare and only for a matching expired loaded

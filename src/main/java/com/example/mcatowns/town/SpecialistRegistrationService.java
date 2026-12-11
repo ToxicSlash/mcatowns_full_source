@@ -32,7 +32,7 @@ public final class SpecialistRegistrationService {
         var home=plan.home();
         boolean committed=plan.data().registerArrivedSpecialist(id,plan.entry().choice().role(),
                 home.buildingId(),home.bed(),home.footprint(),plan.workplace().id(),
-                ()->MCAIntegration.recruitResident(player,villager,home.bed(),home.landing()));
+                ()->MCAIntegration.recruitResident(player,villager,home.bed(),home.landing(),true));
         if(!committed)return Result.NATIVE_HOME_FAILED;
         if(!player.getAbilities().creativeMode)InventoryHelper.remove(player.getInventory(),TownMoney.feeCoin(),plan.cost());
         // Keep pending state until the scheduler sees committed resident

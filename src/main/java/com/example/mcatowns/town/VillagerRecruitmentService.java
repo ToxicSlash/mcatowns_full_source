@@ -220,7 +220,8 @@ public final class VillagerRecruitmentService {
                 var state = world.getBlockState(bed);
                 if (!(state.getBlock() instanceof net.minecraft.block.BedBlock)
                         || state.get(net.minecraft.block.BedBlock.PART) != net.minecraft.block.enums.BedPart.HEAD
-                        || !MCAIntegration.hasAvailableHome(world, bed)) continue;
+                        || (!MCAIntegration.hasAvailableHome(world, bed)
+                            && !(specialist&&MCAIntegration.ownsNativeHome(world,villager,bed)))) continue;
                 for (var landing : footprint) {
                     if (landing.getSquaredDistance(bed) > 16 || !world.isChunkLoaded(landing)
                             || !world.getWorldBorder().contains(landing) || !world.getBlockState(landing).isAir()

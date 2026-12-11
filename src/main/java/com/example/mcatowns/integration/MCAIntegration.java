@@ -100,22 +100,47 @@ public class MCAIntegration {
                 .findAny().isPresent();
     }
 
+    /** The exact existing native bed may already be occupied by this NPC,
+     * because normal MCA AI can claim it while waiting for registration.
+     * Require both its home memory and its native residency to agree, plus
+     * an occupied HOME POI; never release or reserve that ticket twice. */
+    public static boolean ownsNativeHome(ServerWorld world,net.minecraft.entity.passive.VillagerEntity villager,BlockPos bed){
+        if(villager.getWorld()!=world||!world.isChunkLoaded(bed)||!world.getWorldBorder().contains(bed))return false;
+        var expected=net.minecraft.util.math.GlobalPos.create(world.getRegistryKey(),bed);
+        if(villager.getBrain().getOptionalMemory(net.minecraft.entity.ai.brain.MemoryModuleType.HOME).filter(expected::equals).isEmpty())return false;
+        try{
+            var residency=invoke(villager,"getResidency",new Class<?>[0]);
+            if(castOptional(invoke(residency,"getHome",new Class<?>[0])).filter(expected::equals).isEmpty())return false;
+            return world.getPointOfInterestStorage().getPositions(
+                    type->type.matchesKey(net.minecraft.world.poi.PointOfInterestTypes.HOME),
+                    bed::equals,bed,0,net.minecraft.world.poi.PointOfInterestStorage.OccupationStatus.IS_OCCUPIED)
+                    .findAny().isPresent();
+        }catch(Throwable ignored){return false;}
+    }
+
     /** MCA's setHome(player) searches around the player, not the destination.
      * Reserve the exact verified town bed and use the same native memories
      * and seekHome path instead. No teleport or old ticket release on failure. */
     @SuppressWarnings("unchecked")
     public static boolean recruitResident(ServerPlayerEntity player,
             net.minecraft.entity.passive.VillagerEntity villager, BlockPos bed, BlockPos landing) {
+        return recruitResident(player,villager,bed,landing,false);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static boolean recruitResident(ServerPlayerEntity player,
+            net.minecraft.entity.passive.VillagerEntity villager,BlockPos bed,BlockPos landing,boolean allowExistingHome) {
         if (!supportsRecruitment(villager)) return false;
         ServerWorld world = player.getServerWorld();
-        if (!hasAvailableHome(world, bed) || !world.isChunkLoaded(landing)) return false;
+        boolean existing=allowExistingHome&&ownsNativeHome(world,villager,bed);
+        if ((!existing&&!hasAvailableHome(world, bed)) || !world.isChunkLoaded(landing)) return false;
         var poi = world.getPointOfInterestStorage();
         var homeMemory = net.minecraft.entity.ai.brain.MemoryModuleType.HOME;
         net.minecraft.entity.ai.brain.MemoryModuleType<Boolean> forced = null;
         java.util.Optional<net.minecraft.util.math.GlobalPos> old = java.util.Optional.empty();
         java.util.Optional<Boolean> oldForced = java.util.Optional.empty();
         Object residency = null;
-        boolean reserved = false;
+        boolean reserved = false, changed=false;
         try {
             residency = invoke(villager, "getResidency", new Class<?>[0]);
             var key = new net.minecraft.util.Identifier("mca", "forced_home");
@@ -125,10 +150,15 @@ public class MCAIntegration {
             old = brain.getOptionalMemory(homeMemory);
             oldForced = brain.getOptionalMemory(forced);
             var next = net.minecraft.util.math.GlobalPos.create(world.getRegistryKey(), bed);
-            if (old.filter(next::equals).isPresent()) return false;
-            reserved = poi.getPosition(type -> type.matchesKey(net.minecraft.world.poi.PointOfInterestTypes.HOME),
-                    (type, pos) -> pos.equals(bed), bed, 0).filter(bed::equals).isPresent();
-            if (!reserved) return false;
+            if(existing){
+                if(old.filter(next::equals).isEmpty())return false;
+            }else{
+                if(old.filter(next::equals).isPresent())return false;
+                reserved = poi.getPosition(type -> type.matchesKey(net.minecraft.world.poi.PointOfInterestTypes.HOME),
+                        (type, pos) -> pos.equals(bed), bed, 0).filter(bed::equals).isPresent();
+                if(!reserved)return false;
+            }
+            changed=true;
             brain.remember(homeMemory, next);
             brain.remember(forced, true);
             if (!castOptional(invoke(residency, "getHome", new Class<?>[0])).filter(next::equals).isPresent()) {
@@ -136,13 +166,13 @@ public class MCAIntegration {
             }
             invoke(residency, "seekHome", new Class<?>[0]);
         } catch (Throwable t) {
-            if (reserved) {
+            if (reserved||changed) {
                 var brain = villager.getBrain();
                 if (old.isPresent()) brain.remember(homeMemory, old.get()); else brain.forget(homeMemory);
                 if (forced != null) {
                     if (oldForced.isPresent()) brain.remember(forced, oldForced.get()); else brain.forget(forced);
                 }
-                poi.releaseTicket(bed);
+                if(reserved)poi.releaseTicket(bed);
                 if (residency != null) try { invoke(residency, "seekHome", new Class<?>[0]); }
                 catch (Throwable ignored) { }
             }
@@ -151,7 +181,7 @@ public class MCAIntegration {
         }
         // The new bed is secured and the native home memory is confirmed.
         // Release a previous claim only now, never before the new assignment.
-        old.ifPresent(previous -> {
+        if(!existing)old.ifPresent(previous -> {
             var oldWorld = world.getServer().getWorld(previous.getDimension());
             if (oldWorld != null) {
                 try { oldWorld.getPointOfInterestStorage().releaseTicket(previous.getPos()); }
