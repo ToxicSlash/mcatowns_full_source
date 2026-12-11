@@ -70,7 +70,11 @@ public final class SpecialistRelocationService {
         if(witness!=null){
             if(!witness.matches(entry)||witness.time()>now)return false;
             if(entry.phase()==SpecialistInvitations.Phase.ARRIVED&&entry.arrivedAt()==witness.time())return true;
-            return state.recoverArrival(entry,witness,now)!=null;
+            var recovered=state.recoverArrival(entry,witness,now);
+            if(recovered==null)return false;
+            // Both files must agree on the earlier timestamp before registration.
+            return recovered.arrivedAt()==witness.time()||SpecialistArrival.record(villager,
+                    SpecialistArrival.of(recovered,recovered.landing(),recovered.arrivedAt()));
         }
         if(entry.phase()!=SpecialistInvitations.Phase.ARRIVED||entry.due(now)||entry.arrivedAt()>now)return false;
         var landing=entry.landing();
