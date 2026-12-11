@@ -15,7 +15,8 @@
     "McaVillagerFactoryOriginMixin",
     "MebahelQuestPoolMixin",
     "MebahelSpecialistAssignmentMixin",
-    "MebahelSpecialistClaimMixin"
+    "MebahelSpecialistClaimMixin",
+    "MebahelSpecialistTradeMixin"
   ],
   "injectors": {
     "defaultRequire": 0

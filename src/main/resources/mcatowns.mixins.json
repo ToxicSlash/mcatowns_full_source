@@ -14,6 +14,9 @@
     "VillagerOriginMixin",
     "StructureOriginMixin",
     "ChunkRegionOriginMixin",
-    "ServerWorldOriginMixin"
+    "ServerWorldOriginMixin",
+    "MerchantScreenAccessor",
+    "SpecialistMerchantClickMixin",
+    "SpecialistMerchantUseMixin"
   ]
 }

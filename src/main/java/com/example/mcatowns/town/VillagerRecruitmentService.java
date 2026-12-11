@@ -40,6 +40,31 @@ public final class VillagerRecruitmentService {
                 && !alreadyResidentElsewhere(player, town, id)
                 && findHome(player, data, villager) != null
                 && (player.getAbilities().creativeMode || InventoryHelper.count(player.getInventory(), currencyItem()) >= cost);
+        String recruitmentPhase="",registrationRequirement="";
+        long remainingTicks=0;
+        if(SpecialistLifecycleActivation.enabled()&&!employed&&specialist!=null){
+            var entry=SpecialistInvitations.get(player.getServerWorld()).find(id);
+            if(entry==null){
+                recruitmentPhase="OFFER";
+                canInvite=SpecialistInvitationService.canInvite(player,villager);
+                cost=0;
+            }else if(!entry.owner().equals(player.getUuid())||!entry.townId().equals(town.townId())){
+                recruitmentPhase="UNAVAILABLE";
+                canInvite=false;
+                cost=0;
+            }else{
+                long now=player.getServerWorld().getServer().getOverworld().getTime();
+                recruitmentPhase=entry.due(now)?"EXPIRED":entry.phase().name();
+                canInvite=false;
+                if("ARRIVED".equals(recruitmentPhase)){
+                    var result=SpecialistRegistrationService.check(player,villager);
+                    canInvite=result==SpecialistRegistrationService.Result.REGISTERED;
+                    registrationRequirement=result.name();
+                    remainingTicks=Math.max(0,Math.min(SpecialistTravelPolicy.WAIT_TICKS,
+                            SpecialistTravelPolicy.deadline(entry.arrivedAt())-now));
+                }else cost=0;
+            }
+        }
         List<VillagerTownView.ResearchOption> research = employed && specialist != null
                 ? TownResearchDefinition.forSpecialist(specialist).stream()
                     .filter(definition -> definition.availableAt(data.getTownRank()) || data.isBuildingUnlocked(definition.buildingId()))
@@ -84,7 +109,23 @@ public final class VillagerRecruitmentService {
         ModNetworking.openVillagerTown(player, new VillagerTownView(villager.getUuid(), villager.getDisplayName().getString(),
                 hearts, specialist == null ? "" : specialist.displayName(), introduced, employed, canInvite, cost, research,
                 level, homeTier, workplaceTier,repair.itemId(),repair.damage(),repair.cost(),repair.eligible(),
-                study.inputId(),study.outputId(),study.essenceCost(),study.eligible()));
+                study.inputId(),study.outputId(),study.essenceCost(),study.eligible(),recruitmentPhase,registrationRequirement,remainingTicks));
+    }
+
+    /** Separate explicit actions: a replayed invitation must never register a villager. */
+    public static void specialistAction(ServerPlayerEntity player,UUID id,boolean register){
+        if(!SpecialistLifecycleActivation.enabled()||!player.getServerWorld().getServer().isOnThread())return;
+        if(!(player.getServerWorld().getEntity(id) instanceof VillagerEntity villager)||!canInteract(player,villager))return;
+        if(register){
+            var result=SpecialistRegistrationService.register(player,id);
+            if(result!=SpecialistRegistrationService.Result.REGISTERED)
+                player.sendMessage(Text.literal("Specialist registration: "+result.name().toLowerCase(java.util.Locale.ROOT).replace('_',' ')),true);
+        }else if(!SpecialistInvitationService.invite(player,villager)){
+            player.sendMessage(Text.translatable("text.mcatowns.recruitment_requirements_missing"),true);
+        }else if(villager.getCustomer() instanceof ServerPlayerEntity customer){
+            customer.closeHandledScreen();
+        }
+        if(canInteract(player,villager))open(player,villager);
     }
 
     public static void recruit(ServerPlayerEntity player, UUID villagerId) {

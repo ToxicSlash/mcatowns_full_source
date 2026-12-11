@@ -70,6 +70,7 @@ public final class ModNetworking {
     public static final Identifier SUBMIT_TOWN_REQUEST = id("submit_town_request");
     public static final Identifier OPEN_VILLAGER_TOWN = id("open_villager_town");
     public static final Identifier RECRUIT_VILLAGER = id("recruit_villager");
+    public static final Identifier SPECIALIST_ACTION = id("specialist_action");
     public static final Identifier RESEARCH = id("research");
     public static final Identifier REPAIR_HELD_ITEM = id("repair_held_item");
     public static final Identifier STUDY_HELD_ITEM = id("study_held_item");
@@ -237,6 +238,18 @@ public final class ModNetworking {
                 return;
             }
             server.execute(() -> VillagerRecruitmentService.recruit(player, id));
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(SPECIALIST_ACTION,(server,player,handler,buf,sender)->{
+            if(!acceptPacket(player))return;
+            UUID id;
+            int action;
+            try{
+                id=buf.readUuid();
+                action=buf.readUnsignedByte();
+                if(action>1||buf.isReadable())return;
+            }catch(RuntimeException ignored){return;}
+            server.execute(()->VillagerRecruitmentService.specialistAction(player,id,action==1));
         });
 
         ServerPlayNetworking.registerGlobalReceiver(STUDY_HELD_ITEM,(server,player,handler,buf,sender)->{
@@ -443,6 +456,10 @@ public final class ModNetworking {
             buf.writeString(name, 64);
             buf.writeLong(dueDay);
         });
+    }
+
+    public static void sendSpecialistAction(UUID id,boolean register){
+        sendClientPacket(SPECIALIST_ACTION,buf->{buf.writeUuid(id);buf.writeByte(register?1:0);});
     }
 
     public static void sendRecruitVillager(UUID id) {

@@ -35,6 +35,8 @@ public class MCATowns implements ModInitializer {
         ServerCombatEventsHandler.register();
         BlueprintTownCreationHandler.register();
         VillagerTownInteractionHandler.register();
+        if(com.example.mcatowns.town.SpecialistLifecycleActivation.enabled())
+            com.example.mcatowns.town.SpecialistLifecycle.register();
         TownBlockEvents.register();
         com.example.mcatowns.town.TownFurniture.registerReload();
 

@@ -11,7 +11,13 @@ public final class VillagerTownInteractionHandler {
 
     public static void register() {
         UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
-            if (!player.isSneaking() || !(entity instanceof VillagerEntity villager)) return ActionResult.PASS;
+            if(!(entity instanceof VillagerEntity villager))return ActionResult.PASS;
+            if(!player.isSneaking()){
+                if(!(player instanceof ServerPlayerEntity serverPlayer)
+                        ||!com.example.mcatowns.town.SpecialistTradeGuard.blocked(villager))return ActionResult.PASS;
+                VillagerRecruitmentService.open(serverPlayer,villager);
+                return ActionResult.CONSUME;
+            }
             if (world.isClient) return ActionResult.SUCCESS;
             if (player instanceof ServerPlayerEntity serverPlayer) VillagerRecruitmentService.open(serverPlayer, villager);
             return ActionResult.CONSUME;

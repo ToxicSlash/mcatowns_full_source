@@ -25,10 +25,19 @@ public class VillagerTownScreen extends Screen {
         int left = (width - WIDTH) / 2;
         int top = (height - HEIGHT) / 2;
         if (!view.employed()) {
-            ButtonWidget invite = ButtonWidget.builder(Text.translatable("screen.mcatowns.villager.invite"),
-                            ignored -> ModNetworking.sendRecruitVillager(view.villagerId()))
-                    .dimensions(left + 105, top + 190, 120, 20)
-                    .tooltip(Tooltip.of(Text.translatable("screen.mcatowns.villager.invite_cost", view.recruitmentCost())))
+            String phase=view.recruitmentPhase();
+            boolean specialistAction=!phase.isBlank();
+            boolean register="ARRIVED".equals(phase);
+            ButtonWidget invite = ButtonWidget.builder(specialistAction
+                            ?Text.literal(register?"Register specialist":"Invite specialist")
+                            :Text.translatable("screen.mcatowns.villager.invite"),
+                            ignored -> {
+                                if(specialistAction)ModNetworking.sendSpecialistAction(view.villagerId(),register);
+                                else ModNetworking.sendRecruitVillager(view.villagerId());
+                            })
+                    .dimensions(left + 95, top + 190, 140, 20)
+                    .tooltip(Tooltip.of(specialistAction&&!register?Text.literal("No fee until registration.")
+                            :Text.translatable("screen.mcatowns.villager.invite_cost", view.recruitmentCost())))
                     .build();
             invite.active = view.canInvite();
             addDrawableChild(invite);
@@ -97,6 +106,29 @@ public class VillagerTownScreen extends Screen {
         context.drawTextWithShadow(textRenderer, Text.literal("Friendship Hearts: " + view.hearts()), left + 16, top + 58, 0xFFFFFF);
         if (!view.specialist().isBlank()) context.drawTextWithShadow(textRenderer,
                 Text.literal("Introductions: " + (view.introductionsComplete() ? "Complete" : "Incomplete")), left + 16, top + 73, 0xFFFFFF);
+        if(!view.employed()&&!view.recruitmentPhase().isBlank()){
+            String status=switch(view.recruitmentPhase()){
+                case "OFFER" -> view.introductionsComplete()?"Ready to invite":"Complete the introductory quest";
+                case "INVITED","TRANSFER_INTENT" -> "Invited — travel 50 blocks to relocate";
+                case "ARRIVED" -> "Arrived — waiting for registration";
+                case "EXPIRED" -> "Registration deadline expired";
+                default -> "Unavailable";
+            };
+            context.drawTextWithShadow(textRenderer,Text.literal(status),left+16,top+96,0xFFFFFF);
+            if("ARRIVED".equals(view.recruitmentPhase())){
+                long seconds=(view.remainingTicks()+19)/20;
+                context.drawTextWithShadow(textRenderer,Text.literal("Time left: "+seconds/60+"m "+seconds%60+"s (at opening)"),left+16,top+112,0xD0D0D0);
+                String requirement=switch(view.registrationRequirement()){
+                    case "REGISTERED" -> "Ready to register";
+                    case "CAPACITY" -> "Requires town rank and available specialist slot";
+                    case "WORKPLACE" -> "Requires a usable matching workplace";
+                    case "HOME" -> "Requires an available registered residence";
+                    case "PAYMENT" -> "Requires the registration fee";
+                    default -> "Registration unavailable";
+                };
+                context.drawTextWithShadow(textRenderer,Text.literal(requirement),left+16,top+128,0xD0D0D0);
+            }
+        }
         if (view.employed()) context.drawTextWithShadow(textRenderer, Text.literal("Town status: Employed"), left + 190, top + 42, 0x80D080);
         if (specialistScreen()) {
             context.drawTextWithShadow(textRenderer, Text.literal("Level " + view.specialistLevel()), left + 190, top + 58, 0xFFFFFF);
