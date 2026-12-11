@@ -63,6 +63,22 @@ class SpecialistTravelTest {
         assertNull(state.markExpired(expired,72101));
         assertEquals(expired,SpecialistInvitations.fromNbt(state.writeNbt(new NbtCompound())).find(id));
     }
+    @Test void boundedRoundRobinAndStaleRemoval(){
+        var state=new SpecialistInvitations();
+        var start=invitation();
+        assertTrue(state.add(start));
+        var other=new SpecialistInvitations.Invitation(new UUID(5,6),owner,"town",choice,source);
+        assertTrue(state.add(other));
+        assertEquals(java.util.List.of(start),state.nextBatch(1));
+        assertEquals(java.util.List.of(other),state.nextBatch(1));
+        assertEquals(2,state.nextBatch(100).size());
+        assertTrue(state.nextBatch(0).isEmpty());
+        var intent=state.beginTransfer(start,source,landing);
+        assertFalse(state.remove(start));
+        assertTrue(state.remove(intent));
+        assertEquals(java.util.List.of(other),state.nextBatch(100));
+        assertEquals(java.util.List.of(other),SpecialistInvitations.fromNbt(state.writeNbt(new NbtCompound())).nextBatch(100));
+    }
     @Test void oldInvitationAndInvalidState(){
         var state=new SpecialistInvitations();
         assertTrue(state.add(invitation()));

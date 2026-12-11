@@ -53,7 +53,7 @@ public final class SpecialistRelocationService {
         long now=world.getServer().getOverworld().getTime();
         return state.markArrived(entry,now)==null?Result.REJECTED:Result.ARRIVED;
     }
-    private static boolean valid(SpecialistInvitations.Invitation entry,VillagerEntity villager){
+    static boolean valid(SpecialistInvitations.Invitation entry,VillagerEntity villager){
         if(!villager.isAlive()||villager.isBaby()||villager.hasVehicle()||villager.hasPassengers()
                 ||!Registries.ENTITY_TYPE.getId(villager.getType()).getNamespace().equals("mca"))return false;
         var receipt=SpecialistCandidate.get(villager);
@@ -61,7 +61,7 @@ public final class SpecialistRelocationService {
         return receipt!=null&&entry.choice().equals(receipt.choice())&&entry.owner().equals(receipt.claimant())
                 &&origin!=null&&origin.origin()==SpecialistIntroductionCatalog.Origin.WILD;
     }
-    private static boolean atLanding(VillagerEntity villager,BlockPos landing){
+    static boolean atLanding(VillagerEntity villager,BlockPos landing){
         return SpecialistTravelPolicy.atLanding(villager.getX()-landing.getX()-.5,
                 villager.getY()-landing.getY(),villager.getZ()-landing.getZ()-.5);
     }

@@ -155,8 +155,11 @@ public class PlayerTownRegistry extends PersistentState {
     }
 
     public boolean isOwner(String townId, ServerPlayerEntity player) {
-        return towns.stream()
-                .anyMatch(entry -> entry.townId().equals(townId) && entry.owner().equals(player.getUuid()));
+        return isOwner(townId,player.getUuid());
+    }
+
+    public boolean isOwner(String townId, UUID owner) {
+        return towns.stream().anyMatch(entry -> entry.townId().equals(townId) && entry.owner().equals(owner));
     }
 
     private record Entry(String townId, BlockPos anchor, BlockPos center, UUID owner, String mcaTownId) {

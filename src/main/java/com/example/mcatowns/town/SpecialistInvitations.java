@@ -9,6 +9,9 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.PersistentState;
 
 import java.util.HashMap;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -20,6 +23,7 @@ public final class SpecialistInvitations extends PersistentState {
     // Provisional independent queue cap; not a rank, bed or employment limit.
     static final int MAX_PER_TOWN=4;
     private final Map<UUID,Invitation> pending=new HashMap<>();
+    private final ArrayDeque<UUID> work=new ArrayDeque<>();
 
     public enum Phase { INVITED, TRANSFER_INTENT, ARRIVED, EXPIRED }
 
@@ -67,6 +71,25 @@ public final class SpecialistInvitations extends PersistentState {
                 ||!SpecialistIntroductionCatalog.choices().contains(invitation.choice())
                 ||!canAdd(invitation.villager(),invitation.townId()))return false;
         pending.put(invitation.villager(),invitation);
+        work.addLast(invitation.villager());
+        markDirty();
+        return true;
+    }
+
+    /** Bounded round-robin of actual pending records, not world/entity scans. */
+    List<Invitation> nextBatch(int limit){
+        int count=Math.min(Math.max(0,limit),work.size());
+        var batch=new ArrayList<Invitation>(count);
+        for(int i=0;i<count;i++){
+            UUID id=work.removeFirst();
+            var entry=pending.get(id);
+            if(entry!=null){work.addLast(id);batch.add(entry);}
+        }
+        return batch;
+    }
+    boolean remove(Invitation expected){
+        if(expected==null||!pending.remove(expected.villager(),expected))return false;
+        work.remove(expected.villager());
         markDirty();
         return true;
     }
@@ -128,6 +151,7 @@ public final class SpecialistInvitations extends PersistentState {
                 // Malformed state does not grant movement, employment or expiry.
             }
         }
+        state.work.addAll(state.pending.keySet());
         return state;
     }
 
