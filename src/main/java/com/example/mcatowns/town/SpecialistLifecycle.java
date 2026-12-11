@@ -17,13 +17,13 @@ import java.util.*;
 public final class SpecialistLifecycle {
     private SpecialistLifecycle(){}
     private static final int BATCH=16, MAX_LEASES=2, RADIUS=2;
-    private static final long LEASE_TICKS=100;
+    private static final int LEASE_TICKS=100;
     private static final ChunkTicketType<UUID> TICKET=ChunkTicketType.create(
             "mcatowns_specialist_travel",Comparator.<UUID>naturalOrder(),LEASE_TICKS);
     private record Lease(UUID id,UUID owner,Set<ChunkPos> chunks,long until){}
     private static final class Runtime {
         final Map<UUID,Lease> leases=new HashMap<>();
-        // One readiness attempt per owner session or genuine source load.
+        // One readiness attempt per owner session.
         // Missing/dead source cannot cause endless background chunk requests.
         final Map<UUID,UUID> attempted=new HashMap<>();
     }
@@ -140,8 +140,10 @@ public final class SpecialistLifecycle {
         if(runtime.attempted.containsKey(entry.villager())||runtime.leases.containsKey(entry.villager()))return;
         int count=RUNTIMES.values().stream().mapToInt(r->r.leases.size()).sum();
         if(count>=MAX_LEASES)return;
+        var destination=entry.landing()==null?town.center():entry.landing();
+        if(!world.getWorldBorder().contains(entry.source())||!world.getWorldBorder().contains(destination))return;
         var source=new ChunkPos(entry.source());
-        var target=new ChunkPos(entry.landing()==null?town.center():entry.landing());
+        var target=new ChunkPos(destination);
         Set<ChunkPos> chunks=new LinkedHashSet<>();
         chunks.add(source);chunks.add(target);
         runtime.attempted.put(entry.villager(),entry.owner());
