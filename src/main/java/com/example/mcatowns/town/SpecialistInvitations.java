@@ -26,7 +26,7 @@ public final class SpecialistInvitations extends PersistentState {
     private final ArrayDeque<UUID> work=new ArrayDeque<>();
     private final Map<String,Integer> activeByTown=new HashMap<>();
 
-    public enum Phase { INVITED, TRANSFER_INTENT, ARRIVED, EXPIRED, COMMITTED }
+    public enum Phase { INVITED, TRANSFER_INTENT, ARRIVED, EXPIRED, COMMITTED, CANCELLED }
 
     public record Invitation(UUID villager, UUID owner, String townId,
                              SpecialistIntroductionCatalog.Choice choice, BlockPos recruitmentPosition,
@@ -36,8 +36,9 @@ public final class SpecialistInvitations extends PersistentState {
             source=source.toImmutable();
             if(landing!=null)landing=landing.toImmutable();
             if(!Double.isFinite(departure.x)||!Double.isFinite(departure.y)||!Double.isFinite(departure.z)
-                    ||phase==null||(phase==Phase.INVITED)!=(landing==null)
-                    ||((phase==Phase.ARRIVED||phase==Phase.EXPIRED||phase==Phase.COMMITTED)!=(arrivedAt>=0)))
+                    ||phase==null||(phase!=Phase.CANCELLED&&((phase==Phase.INVITED)!=(landing==null)
+                    ||((phase==Phase.ARRIVED||phase==Phase.EXPIRED||phase==Phase.COMMITTED)!=(arrivedAt>=0))))
+                    ||(phase==Phase.CANCELLED&&arrivedAt>=0&&landing==null))
                 throw new IllegalArgumentException("Invalid invitation lifecycle");
         }
         public Invitation(UUID villager,UUID owner,String townId,SpecialistIntroductionCatalog.Choice choice,
@@ -52,7 +53,7 @@ public final class SpecialistInvitations extends PersistentState {
         Invitation with(Phase next,BlockPos newSource,BlockPos newLanding,long arrival){
             return new Invitation(villager,owner,townId,choice,recruitmentPosition,departure,newSource,next,newLanding,arrival);
         }
-        public boolean terminal(){return phase==Phase.EXPIRED||phase==Phase.COMMITTED;}
+        public boolean terminal(){return phase==Phase.EXPIRED||phase==Phase.COMMITTED||phase==Phase.CANCELLED;}
         public boolean due(long now){return phase==Phase.ARRIVED&&SpecialistTravelPolicy.expired(arrivedAt,now);}
     }
 
@@ -135,6 +136,20 @@ public final class SpecialistInvitations extends PersistentState {
                 ||witness.time()>now)return null;
         long at=expected.phase()==Phase.ARRIVED?Math.min(expected.arrivedAt(),witness.time()):witness.time();
         return replace(expected,expected.with(Phase.ARRIVED,expected.source(),witness.landing(),at));
+    }
+    Invitation cancel(Invitation expected){
+        if(expected==null||expected.terminal())return null;
+        return replace(expected,expected.with(Phase.CANCELLED,expected.source(),expected.landing(),expected.arrivedAt()));
+    }
+    /** Rare ownership deletion/refoundation, never an idle tick scan. */
+    List<UUID> cancelTown(String townId){
+        var cancelled=new ArrayList<UUID>();
+        if(!activeByTown.containsKey(townId))return cancelled;
+        for(var id:List.copyOf(work)){
+            var entry=find(id);
+            if(entry!=null&&entry.townId().equals(townId)&&cancel(entry)!=null)cancelled.add(id);
+        }
+        return cancelled;
     }
     Invitation markCommitted(Invitation expected){
         if(expected==null||expected.phase()!=Phase.ARRIVED)return null;

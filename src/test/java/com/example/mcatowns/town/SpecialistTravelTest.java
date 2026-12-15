@@ -136,6 +136,32 @@ class SpecialistTravelTest {
         assertNull(state.recoverArrival(committed,witness,300));
         assertNull(state.markExpired(committed,Long.MAX_VALUE));
     }
+    @Test void cancellationRetiresAdmissionWithoutExpiryOrReinvite(){
+        var state=new SpecialistInvitations();
+        var start=invitation();
+        assertTrue(state.add(start));
+        var other=new SpecialistInvitations.Invitation(new UUID(5,6),owner,"town",choice,source);
+        var unrelated=new SpecialistInvitations.Invitation(new UUID(8,9),owner,"other",choice,source);
+        assertTrue(state.add(other));
+        assertTrue(state.add(unrelated));
+        var arrived=state.markArrived(state.beginTransfer(other,source,landing),100);
+        assertEquals(java.util.Set.of(id,other.villager()),java.util.Set.copyOf(state.cancelTown("town")));
+        assertEquals(SpecialistInvitations.Phase.CANCELLED,state.find(id).phase());
+        var cancelled=state.find(other.villager());
+        assertTrue(cancelled.terminal());
+        assertEquals(arrived.arrivedAt(),cancelled.arrivedAt());
+        assertFalse(cancelled.due(Long.MAX_VALUE));
+        assertNull(state.markExpired(cancelled,Long.MAX_VALUE));
+        assertNull(state.markCommitted(cancelled));
+        assertFalse(state.canAdd(id,"town"));
+        assertTrue(state.canAdd(new UUID(10,11),"town"));
+        assertEquals(java.util.List.of(unrelated),state.nextBatch(100));
+        state=SpecialistInvitations.fromNbt(state.writeNbt(new NbtCompound()));
+        assertEquals(cancelled,state.find(other.villager()));
+        assertEquals(SpecialistInvitations.Phase.CANCELLED,state.find(id).phase());
+        assertEquals(java.util.List.of(unrelated),state.nextBatch(100));
+        assertTrue(state.cancelTown("town").isEmpty());
+    }
     @Test void oldInvitationAndInvalidState(){
         var state=new SpecialistInvitations();
         assertTrue(state.add(invitation()));

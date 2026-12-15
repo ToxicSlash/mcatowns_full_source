@@ -12,7 +12,8 @@ public final class SpecialistTradeGuard {
         if(!SpecialistLifecycleActivation.enabled()||!(entity instanceof VillagerEntity villager)
                 ||!(villager.getWorld() instanceof ServerWorld world)||!world.getServer().isOnThread())return false;
         var id=villager.getUuid();
-        if(SpecialistInvitations.get(world).find(id)!=null)return true;
+        var entry=SpecialistInvitations.get(world).find(id);
+        if(entry!=null&&entry.phase()!=SpecialistInvitations.Phase.CANCELLED)return true;
         // Legacy hires have no candidate receipt. Use existing registered
         // town authority on a real interaction rather than per-entity scans.
         return TownManager.getTickContexts(world).stream().anyMatch(town->{

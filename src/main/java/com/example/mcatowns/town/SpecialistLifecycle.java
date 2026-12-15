@@ -1,6 +1,8 @@
 package com.example.mcatowns.town;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -50,6 +52,13 @@ public final class SpecialistLifecycle {
                 }
             }
         });
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity,source)->{
+            if(entity instanceof VillagerEntity&&entity.getWorld() instanceof ServerWorld world)
+                cancelPending(world,entity.getUuid());
+        });
+        ServerEntityWorldChangeEvents.AFTER_ENTITY_CHANGE_WORLD.register((original,replacement,origin,destination)->{
+            if(original instanceof VillagerEntity)cancelPending(origin,original.getUuid());
+        });
         ServerEntityEvents.ENTITY_UNLOAD.register((entity,world)->{
             if(!(entity instanceof VillagerEntity villager)||SpecialistCandidate.get(villager)==null)return;
             var state=SpecialistInvitations.get(world);
@@ -97,8 +106,8 @@ public final class SpecialistLifecycle {
             UUID id=entry.villager();
             var town=registry.getTownById(entry.townId()).orElse(null);
             if(town==null||!registry.isOwner(entry.townId(),entry.owner())){
-                // Town removed/ownership lost: release the invitation, not the NPC.
-                finish(world,runtime,state,entry);
+                // Town removed/ownership lost: retire admission without deleting the NPC.
+                cancelPending(world,id);
                 continue;
             }
             var data=TownSavedData.get(world,entry.townId());
@@ -197,6 +206,26 @@ public final class SpecialistLifecycle {
         }catch(RuntimeException failure){
             stopLease(world,runtime,lease.id());
             throw failure;
+        }
+    }
+    public static void cancelTown(ServerWorld world,String townId){
+        if(!SpecialistLifecycleActivation.enabled())return;
+        var state=SpecialistInvitations.get(world);
+        var runtime=RUNTIMES.get(world);
+        for(var id:state.cancelTown(townId))if(runtime!=null){
+            stopLease(world,runtime,id);
+            runtime.attempted.remove(id);
+            runtime.expiryChecks.remove(id);
+        }
+    }
+    private static void cancelPending(ServerWorld world,UUID id){
+        var state=SpecialistInvitations.get(world);
+        if(state.cancel(state.find(id))==null)return;
+        var runtime=RUNTIMES.get(world);
+        if(runtime!=null){
+            stopLease(world,runtime,id);
+            runtime.attempted.remove(id);
+            runtime.expiryChecks.remove(id);
         }
     }
     private static void finish(ServerWorld world,Runtime runtime,SpecialistInvitations state,SpecialistInvitations.Invitation entry){

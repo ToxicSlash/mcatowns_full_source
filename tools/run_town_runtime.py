@@ -199,8 +199,10 @@ def connected_probe(root, mods, binary, project):
             raise RuntimeError("Native specialist restart proof absent")
         if "TOWN_SPECIALIST_REGISTERED_RESTART_OK" not in receipt_log.read_text(encoding="utf-8", errors="replace"):
             raise RuntimeError("Registered specialist restart proof absent")
-        if "TOWN_SPECIALIST_EXPIRY_CLEANUP_OK" not in receipt_log.read_text(encoding="utf-8", errors="replace"):
-            raise RuntimeError("Specialist expiry cleanup proof absent")
+        for marker in ("TOWN_SPECIALIST_EXPIRY_CLEANUP_OK", "TOWN_SPECIALIST_UNLOADED_EXPIRY_OK",
+                       "TOWN_SPECIALIST_EXPIRED_RELOAD_OK"):
+            if marker not in receipt_log.read_text(encoding="utf-8", errors="replace"):
+                raise RuntimeError("Specialist expiry proof absent: " + marker)
     finally:
         if receipt_log.is_file():
             print(receipt_log.read_text(encoding="utf-8", errors="replace")[-16000:])

@@ -15,13 +15,16 @@ import java.util.UUID;
 
 public class PlayerTownRegistry extends PersistentState {
     private final List<Entry> towns = new ArrayList<>();
+    private transient ServerWorld world;
 
     public static PlayerTownRegistry get(ServerWorld world) {
-        return world.getPersistentStateManager().getOrCreate(
+        var registry=world.getPersistentStateManager().getOrCreate(
                 PlayerTownRegistry::fromNbt,
                 PlayerTownRegistry::new,
                 "mcatowns_player_towns"
         );
+        registry.world=world;
+        return registry;
     }
 
     public static PlayerTownRegistry fromNbt(NbtCompound nbt) {
@@ -67,6 +70,9 @@ public class PlayerTownRegistry extends PersistentState {
         if (existing.isPresent()) {
             return existing.get();
         }
+        // Position-derived IDs can be reused. Retire any surviving pending
+        // invitations before a new foundation acquires that identifier.
+        SpecialistLifecycle.cancelTown(world,townId);
         Entry entry = new Entry(townId, anchor.toImmutable(), anchor.toImmutable(), owner.getUuid(), "");
         towns.add(entry);
 
@@ -142,6 +148,7 @@ public class PlayerTownRegistry extends PersistentState {
         for (int i = 0; i < towns.size(); i++) {
             Entry entry = towns.get(i);
             if (entry.anchor().equals(anchor) && (bypassOwner || entry.owner().equals(owner))) {
+                if(world!=null)SpecialistLifecycle.cancelTown(world,entry.townId());
                 towns.remove(i);
                 markDirty();
                 return Optional.of(new RemovedTown(entry.townId(), entry.mcaTownId()));

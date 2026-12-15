@@ -296,22 +296,54 @@ final class SpecialistClaimRestartFixture {
         ServerLifecycleEvents.SERVER_STARTED.register(server->server.getOverworld().getChunk(PARK));
         int[] ticks={0};
         UUID[] expiredIds=new UUID[2];
-        boolean[] expiryStage={false};
+        int[] expiryStage={0};
+        long[] expiryDeadline={0};
+        boolean[] reloaded={false};
+        var remote=new BlockPos(520,240,520);
+        var remoteChunk=new net.minecraft.util.math.ChunkPos(remote);
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ENTITY_LOAD.register((entity,world)->{
+            if(expiryStage[0]==4&&entity.getUuid().equals(expiredIds[1]))reloaded[0]=true;
+        });
         ServerTickEvents.END_SERVER_TICK.register(server->{
             var world=server.getOverworld();
-            if(expiryStage[0]){
+            if(expiryStage[0]!=0){
                 var state=SpecialistInvitations.get(world);
-                boolean removed=true;
-                for(var id:expiredIds){
-                    var entry=state.find(id);
-                    removed&=entry!=null&&entry.phase()==SpecialistInvitations.Phase.EXPIRED&&world.getEntity(id)==null;
+                ++ticks[0];
+                if(expiryStage[0]==1){
+                    if(ticks[0]<40)return;
+                    world.setChunkForced(remoteChunk.x,remoteChunk.z,false);
+                    expiryStage[0]=2;ticks[0]=0;return;
                 }
-                if(!removed){
-                    require(++ticks[0]<120,"Expired specialists not removed by scheduler");
+                if(expiryStage[0]==2){
+                    if(world.getEntity(expiredIds[1])!=null||world.isChunkLoaded(remote)){
+                        require(ticks[0]<500,"Expiry scholar did not unload");return;
+                    }
+                    require(state.find(expiredIds[1]).phase()==SpecialistInvitations.Phase.ARRIVED,"Premature expiry");
+                    server.getSaveProperties().getMainWorldProperties().setTime(expiryDeadline[0]);
+                    expiryStage[0]=3;ticks[0]=0;return;
+                }
+                if(expiryStage[0]==3){
+                    require(!world.isChunkLoaded(remote)&&world.getEntity(expiredIds[1])==null,
+                            "Expiry loaded remote source");
+                    boolean marked=true;
+                    for(var id:expiredIds){
+                        var entry=state.find(id);
+                        marked&=entry!=null&&entry.phase()==SpecialistInvitations.Phase.EXPIRED&&world.getEntity(id)==null;
+                    }
+                    if(!marked){require(ticks[0]<120,"Expiry did not mark both records");return;}
+                    System.out.println("TOWN_SPECIALIST_UNLOADED_EXPIRY_OK");
+                    expiryStage[0]=4;ticks[0]=0;
+                    // Fixture-only reloading; production must not request it.
+                    world.setChunkForced(remoteChunk.x,remoteChunk.z,true);
                     return;
                 }
+                if(!reloaded[0]||world.getEntity(expiredIds[1])!=null){
+                    require(ticks[0]<240,"Expired scholar did not reload and discard");return;
+                }
+                world.setChunkForced(remoteChunk.x,remoteChunk.z,false);
                 for(var id:ids)if(!java.util.Arrays.asList(expiredIds).contains(id))
                     require(world.getEntity(id) instanceof VillagerEntity v&&v.isAlive(),"Expiry removed employed or unrelated villager");
+                System.out.println("TOWN_SPECIALIST_EXPIRED_RELOAD_OK");
                 System.out.println("TOWN_SPECIALIST_EXPIRY_CLEANUP_OK");
                 server.stop(false);
                 return;
@@ -366,13 +398,17 @@ final class SpecialistClaimRestartFixture {
                 // day time or the stored deadline, then observe normal scheduler.
                 long deadline=Math.max(SpecialistTravelPolicy.deadline(invitation.arrivedAt()),
                         SpecialistTravelPolicy.deadline(scholarEntry.arrivedAt()));
-                server.getSaveProperties().getMainWorldProperties().setTime(deadline);
-                expiryStage[0]=true;ticks[0]=0;
+                expiryDeadline[0]=deadline;
+                world.setChunkForced(remoteChunk.x,remoteChunk.z,true);
+                world.getChunk(remote);
+                scholar.requestTeleport(remote.getX()+.5,remote.getY(),remote.getZ()+.5);
+                require(new net.minecraft.util.math.ChunkPos(scholar.getBlockPos()).equals(remoteChunk),"Expiry source move failed");
+                expiryStage[0]=1;ticks[0]=0;
                 System.out.println("TOWN_SPECIALIST_REGISTERED_RESTART_OK");
             }
             System.out.println("TOWN_SPECIALIST_INVITATION_RESTART_OK");
             System.out.println("TOWN_NATIVE_SPECIALIST_WORLD_RESTART_OK roles=3 born=1");
-            if(!expiryStage[0])server.stop(false);
+            if(expiryStage[0]==0)server.stop(false);
         });
     }
     private static final class PlayerTownOwner{

@@ -1,6 +1,6 @@
 # MCA Towns · dev · Stage 3
 
-- **Stage and goal:** Stable modpack-ready Hamlet; activate verified specialist recruitment.
-- **Accepted:** `5bf9d9a` [DevHub](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49458538943) and [Linux](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49458538956) all passed: native claim, unloaded travel, employment/restart and expiry preserving employed/unrelated NPCs.
-- **Next and done when:** actual shared-mode claim and second connected player's native replay/entitlement denial staged. Require both markers. Then resolve catalogue resource loading, unloaded expiry and terminal cancellation risks; activate only after focused acceptance.
-- **Scope and reference:** No manual duplicate/full pack; production inactive, same dimension. [Feature history](docs/IMPLEMENTATION_PLAN.md#specialist-invitation-relocation-and-registration-stage-3-batch-b) · [Standard](https://github.com/ToxicSlash/adadv-cozy-addons/blob/main/docs/DEVHUB_RUNNER_STANDARD.md).
+- **Stage and goal:** Stable modpack-ready Hamlet; activate native specialist recruitment.
+- **Accepted:** `7e3938a` [DevHub](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49649416362) all passed, including actual shared-owner claim and visitor denial; prior loaded/unloaded travel, employment, trade, restart and active expiry accepted.
+- **Next and done when:** cancellation tombstone/death/dimension/town deletion safeguards and actual unloaded-expiry reload witness staged; require hosted and runtime passes. Then activate pinned native quest catalogue with real resource reload and verify default production path.
+- **Scope and reference:** No duplicate manual dispatch/full pack; production inactive, same-dimension admission. [Feature history](docs/IMPLEMENTATION_PLAN.md#specialist-invitation-relocation-and-registration-stage-3-batch-b) · [Standard](https://github.com/ToxicSlash/adadv-cozy-addons/blob/main/docs/DEVHUB_RUNNER_STANDARD.md).
