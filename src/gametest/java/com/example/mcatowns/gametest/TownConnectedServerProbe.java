@@ -59,6 +59,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
     private int recruitmentCost;
     private ProgressionFixture progression;
     private final QuestContractFixture questContract = new QuestContractFixture();
+    private SpecialistClaimRestartFixture.UnloadedTravel specialistTravel;
 
     @Override public void onInitialize() {
         String path = System.getProperty("town.test.connected");
@@ -121,6 +122,13 @@ public final class TownConnectedServerProbe implements ModInitializer {
                 }
                 if (phase.equals("native_specialists")) {
                     if (questContract.isComplete()) advance("deny");
+                    return;
+                }
+                if(phase.equals("specialist_unloaded_travel")){
+                    if(specialistTravel.tick(player)){
+                        specialistTravel=null;
+                        advance("owner_complete");
+                    }
                     return;
                 }
                 if (!Files.exists(shared.resolve("ack-" + phase))) return;
@@ -283,7 +291,9 @@ public final class TownConnectedServerProbe implements ModInitializer {
                             .collect(java.util.stream.Collectors.toSet());
                     Files.write(shared.resolve("visitor-expected-buildings"),foundedBuildings.stream()
                             .map(java.util.UUID::toString).sorted().toList());
-                    advance("owner_complete");
+                    specialistTravel=new SpecialistClaimRestartFixture.UnloadedTravel();
+                    specialistTravel.start(player);
+                    advance("specialist_unloaded_travel");
                 }
             } catch (Exception e) {
                 throw new IllegalStateException("Connected Towns probe failed at " + phase, e);

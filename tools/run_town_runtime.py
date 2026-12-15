@@ -183,7 +183,8 @@ def connected_probe(root, mods, binary, project):
         raise RuntimeError("Connected fixture server did not stop cleanly")
     # Reopen exactly the world containing the actual native claim givers.
     # No second client or recreated candidate; retain the first launch evidence.
-    for marker in ("TOWN_SPECIALIST_TRAVEL_49_50_OK", "TOWN_SPECIALIST_REGISTER_AND_TRADE_OK"):
+    for marker in ("TOWN_SPECIALIST_TRAVEL_49_50_OK", "TOWN_SPECIALIST_REGISTER_AND_TRADE_OK",
+                   "TOWN_SPECIALIST_SOURCE_UNLOADED_OK", "TOWN_SPECIALIST_UNLOADED_TRAVEL_OK"):
         if marker not in server_log.read_text(encoding="utf-8", errors="replace"):
             raise RuntimeError("Missing specialist lifecycle witness: " + marker)
     receipt_manifest = shared / "specialist-restart.properties"
@@ -197,6 +198,8 @@ def connected_probe(root, mods, binary, project):
             raise RuntimeError("Native specialist restart proof absent")
         if "TOWN_SPECIALIST_REGISTERED_RESTART_OK" not in receipt_log.read_text(encoding="utf-8", errors="replace"):
             raise RuntimeError("Registered specialist restart proof absent")
+        if "TOWN_SPECIALIST_EXPIRY_CLEANUP_OK" not in receipt_log.read_text(encoding="utf-8", errors="replace"):
+            raise RuntimeError("Specialist expiry cleanup proof absent")
     finally:
         if receipt_log.is_file():
             print(receipt_log.read_text(encoding="utf-8", errors="replace")[-16000:])

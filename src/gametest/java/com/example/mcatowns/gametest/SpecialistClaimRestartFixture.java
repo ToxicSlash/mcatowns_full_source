@@ -30,7 +30,7 @@ import java.util.UUID;
 final class SpecialistClaimRestartFixture {
     static final String TAG="mcatowns_ci_specialist_restart";
     private static final BlockPos PARK=new BlockPos(8,240,8);
-    private static UUID architectId,smithId;
+    private static UUID architectId,smithId,scholarId;
     private SpecialistClaimRestartFixture(){}
 
     static void retain(ServerWorld world,List<VillagerEntity> villagers)throws IOException{
@@ -56,6 +56,7 @@ final class SpecialistClaimRestartFixture {
             if(decision!=null&&decision.choice()!=null){
                 if(decision.choice().role()==SpecialistType.ARCHITECT)architectId=villager.getUuid();
                 if(decision.choice().role()==SpecialistType.BLACKSMITH)smithId=villager.getUuid();
+                if(decision.choice().role()==SpecialistType.SCHOLAR)scholarId=villager.getUuid();
             }
             villager.setAiDisabled(true);
             villager.setNoGravity(true);
@@ -200,6 +201,67 @@ final class SpecialistClaimRestartFixture {
         }
     }
 
+    /** Observe real unload, then allow the normal scheduler to restore the
+     * existing entity. Test setup moves the invited NPC, not the scheduler. */
+    static final class UnloadedTravel {
+        private final BlockPos remote=new BlockPos(520,240,520);
+        private final net.minecraft.util.math.ChunkPos remoteChunk=new net.minecraft.util.math.ChunkPos(remote);
+        private net.minecraft.util.math.Vec3d original;
+        private float yaw,pitch;
+        private int stage,ticks;
+        void start(ServerPlayerEntity player){
+            var world=player.getServerWorld();
+            original=player.getPos();yaw=player.getYaw();pitch=player.getPitch();
+            require(world.getEntity(scholarId) instanceof VillagerEntity,"Claimed scholar absent");
+            var scholar=(VillagerEntity)world.getEntity(scholarId);
+            var stand=scholar.getBlockPos().south(2);
+            world.setBlockState(stand.down(),net.minecraft.block.Blocks.STONE.getDefaultState());
+            player.teleport(world,stand.getX()+.5,stand.getY(),stand.getZ()+.5,yaw,pitch);
+            require(SpecialistInvitationService.invite(player,scholar),"Scholar invitation failed");
+            world.setChunkForced(remoteChunk.x,remoteChunk.z,true);
+            world.getChunk(remote);
+            scholar.requestTeleport(remote.getX()+.5,remote.getY(),remote.getZ()+.5);
+            require(new net.minecraft.util.math.ChunkPos(scholar.getBlockPos()).equals(remoteChunk),"Fixture source move failed");
+        }
+        boolean tick(ServerPlayerEntity player){
+            var world=player.getServerWorld();
+            var state=SpecialistInvitations.get(world);
+            var entry=state.find(scholarId);
+            require(entry!=null,"Unloaded scholar invitation lost");
+            ++ticks;
+            if(stage==0){
+                require(entry.phase()==SpecialistInvitations.Phase.INVITED,"Scholar departed before owner threshold");
+                if(ticks<60)return false;
+                require(world.getEntity(scholarId)!=null&&new net.minecraft.util.math.ChunkPos(entry.source()).equals(remoteChunk),
+                        "Scheduler did not track moved source");
+                world.setChunkForced(remoteChunk.x,remoteChunk.z,false);
+                stage=1;ticks=0;return false;
+            }
+            if(stage==1){
+                require(entry.phase()==SpecialistInvitations.Phase.INVITED,"Scholar moved before source unloaded");
+                if(world.getEntity(scholarId)!=null||world.isChunkLoaded(remote)){
+                    require(ticks<500,"Scholar source did not unload");
+                    return false;
+                }
+                require(new net.minecraft.util.math.ChunkPos(entry.source()).equals(remoteChunk),"Unloaded source not persisted");
+                System.out.println("TOWN_SPECIALIST_SOURCE_UNLOADED_OK");
+                player.teleport(world,original.x,original.y,original.z,yaw,pitch);
+                stage=2;ticks=0;return false;
+            }
+            if(entry.phase()!=SpecialistInvitations.Phase.ARRIVED){
+                require(ticks<240,"Scheduler did not relocate unloaded scholar: "+entry.phase());
+                return false;
+            }
+            require(world.getEntity(scholarId) instanceof VillagerEntity,"Relocated original scholar absent");
+            var scholar=(VillagerEntity)world.getEntity(scholarId);
+            require(SpecialistArrival.get(scholar)!=null&&SpecialistArrival.get(scholar).time()==entry.arrivedAt()
+                    &&!new net.minecraft.util.math.ChunkPos(scholar.getBlockPos()).equals(remoteChunk),
+                    "Unloaded relocation lost receipt or source identity");
+            System.out.println("TOWN_SPECIALIST_UNLOADED_TRAVEL_OK");
+            return true;
+        }
+    }
+
     private static VillagerEntity claimedArchitect(ServerWorld world){
         if(architectId!=null&&world.getEntity(architectId) instanceof VillagerEntity v)return v;
         return world.getEntitiesByClass(VillagerEntity.class,new Box(PARK).expand(16),e->e.getCommandTags().contains(TAG))
@@ -232,8 +294,27 @@ final class SpecialistClaimRestartFixture {
         for(int i=0;i<4;i++)require(ids.add(UUID.fromString(expected.getProperty("id."+i))),"Duplicate manifest UUID");
         ServerLifecycleEvents.SERVER_STARTED.register(server->server.getOverworld().getChunk(PARK));
         int[] ticks={0};
+        UUID[] expiredIds=new UUID[2];
+        boolean[] expiryStage={false};
         ServerTickEvents.END_SERVER_TICK.register(server->{
             var world=server.getOverworld();
+            if(expiryStage[0]){
+                var state=SpecialistInvitations.get(world);
+                boolean removed=true;
+                for(var id:expiredIds){
+                    var entry=state.find(id);
+                    removed&=entry!=null&&entry.phase()==SpecialistInvitations.Phase.EXPIRED&&world.getEntity(id)==null;
+                }
+                if(!removed){
+                    require(++ticks[0]<120,"Expired specialists not removed by scheduler");
+                    return;
+                }
+                for(var id:ids)if(!java.util.Arrays.asList(expiredIds).contains(id))
+                    require(world.getEntity(id) instanceof VillagerEntity v&&v.isAlive(),"Expiry removed employed or unrelated villager");
+                System.out.println("TOWN_SPECIALIST_EXPIRY_CLEANUP_OK");
+                server.stop(false);
+                return;
+            }
             var entities=ids.stream().map(world::getEntity).filter(VillagerEntity.class::isInstance)
                     .map(VillagerEntity.class::cast).filter(e->e.getCommandTags().contains(TAG)).toList();
             if(entities.size()<4){
@@ -273,11 +354,24 @@ final class SpecialistClaimRestartFixture {
                 require(invitation.phase()==SpecialistInvitations.Phase.ARRIVED
                         &&SpecialistArrival.get(architect)!=null&&SpecialistArrival.get(architect).time()==invitation.arrivedAt(),
                         "Pending architect lost original arrival deadline");
+                var scholar=entities.stream().filter(e->{var d=SpecialistCandidate.get(e);return d!=null&&d.choice()!=null
+                        &&d.choice().role()==SpecialistType.SCHOLAR;}).findFirst().orElseThrow();
+                var scholarEntry=SpecialistInvitations.get(world).find(scholar.getUuid());
+                require(scholarEntry!=null&&scholarEntry.phase()==SpecialistInvitations.Phase.ARRIVED
+                        &&SpecialistArrival.get(scholar)!=null&&SpecialistArrival.get(scholar).time()==scholarEntry.arrivedAt(),
+                        "Unloaded-source scholar arrival lost on restart");
+                expiredIds[0]=architect.getUuid();expiredIds[1]=scholar.getUuid();
+                // Disposable restart only: accelerate elapsed game ticks, not
+                // day time or the stored deadline, then observe normal scheduler.
+                long deadline=Math.max(SpecialistTravelPolicy.deadline(invitation.arrivedAt()),
+                        SpecialistTravelPolicy.deadline(scholarEntry.arrivedAt()));
+                server.getSaveProperties().getMainWorldProperties().setTime(deadline);
+                expiryStage[0]=true;ticks[0]=0;
                 System.out.println("TOWN_SPECIALIST_REGISTERED_RESTART_OK");
             }
             System.out.println("TOWN_SPECIALIST_INVITATION_RESTART_OK");
             System.out.println("TOWN_NATIVE_SPECIALIST_WORLD_RESTART_OK roles=3 born=1");
-            server.stop(false);
+            if(!expiryStage[0])server.stop(false);
         });
     }
     private static final class PlayerTownOwner{
