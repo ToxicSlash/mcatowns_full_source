@@ -118,7 +118,8 @@ final class SpecialistClaimRestartFixture {
         }finally{player.teleport(world,original.x,original.y,original.z,yaw,pitch);}
     }
 
-    static void rejectVisitor(net.minecraft.server.network.ServerPlayerEntity visitor){
+    static void rejectVisitor(net.minecraft.server.network.ServerPlayerEntity visitor)throws Exception{
+        NativeSpecialistClaimFixture.verifySharedVisitor(visitor);
         var world=visitor.getServerWorld();
         var giver=claimedArchitect(world);
         var entry=com.example.mcatowns.town.SpecialistInvitations.get(world).find(giver.getUuid());

@@ -41,6 +41,8 @@ final class NativeSpecialistClaimFixture {
     private Method lookup,action,interact;
     private int acceptAction,claimAction;
     private int oldChance,ticks;
+    private static UUID sharedGiver;
+    private static Object sharedDefinition,sharedProgress;
     private final Set<String> observed=new HashSet<>();
     NativeSpecialistClaimFixture(ServerWorld world,BlockPos pos){this.world=world;this.pos=pos;}
     void start(){
@@ -188,7 +190,22 @@ final class NativeSpecialistClaimFixture {
                 var expected=SpecialistIntroductionCatalog.choose(source.origin(),source.id(),100).orElseThrow();
                 require(decision!=null&&expected.equals(decision.choice())&&decision.claimant()==null,"Native decision missing/mismatched "+source+" "+decision);
                 require(new Identifier(expected.questId()).equals(offered),"Native offer overwritten "+offered);
-                verifyClaim(player,villager,expected,converted);
+                if(expected.role()==com.example.mcatowns.town.SpecialistType.SCHOLAR){
+                    // Exact 2.0.5 config field and getter inspected in the
+                    // pinned runner JAR. Only this native claim uses shared mode.
+                    try(var mode=new SharedMode()){
+                        verifyClaim(player,villager,expected,converted);
+                        sharedGiver=villager.getUuid();
+                        sharedDefinition=lookup.invoke(manager,new Identifier(expected.questId()));
+                        sharedProgress=sharedProgress(player,sharedGiver);
+                        require(sharedProgress!=null
+                                &&(boolean)sharedProgress.getClass().getMethod("isClaimed").invoke(sharedProgress),
+                                "Native claim not stored in shared world progress");
+                        require(player.getClass().getMethod("mebahelrpgrquest$getQuestFromGiver",UUID.class)
+                                .invoke(player,sharedGiver)==sharedProgress,"Owner did not read actual shared state");
+                        System.out.println("TOWN_SPECIALIST_SHARED_OWNER_CLAIM_OK");
+                    }
+                }else verifyClaim(player,villager,expected,converted);
             }
             var juvenile=converted.entrySet().stream().filter(entry->entry.getKey().origin()==SpecialistIntroductionCatalog.Origin.JUVENILE).findFirst().orElseThrow().getValue();
             var juvenileClone=juvenile.getType().create(world);
@@ -288,6 +305,82 @@ final class NativeSpecialistClaimFixture {
             player.teleport(world,position.x,position.y,position.z,yaw,pitch);
         }
     }
+    private static final class SharedMode implements AutoCloseable {
+        private final Object config;
+        private final Field field;
+        private final boolean old;
+        SharedMode()throws Exception{
+            var type=Class.forName("net.mebahelrpgrquest.config.QuestConfig");
+            config=type.getField("INSTANCE").get(null);
+            field=type.getDeclaredField("shareQuestsBetweenPlayers");
+            field.setAccessible(true);
+            old=field.getBoolean(config);
+            field.setBoolean(config,true);
+            if(!(boolean)type.getMethod("areQuestsSharedBetweenPlayers").invoke(config)){
+                field.setBoolean(config,old);
+                throw new IllegalStateException("Native shared mode did not activate");
+            }
+        }
+        @Override public void close()throws IllegalAccessException{field.setBoolean(config,old);}
+    }
+    private static Object sharedProgress(ServerPlayerEntity player,UUID giver)throws Exception{
+        var type=Class.forName("net.mebahelrpgrquest.quest.QuestSharedState");
+        var state=type.getMethod("get",ServerPlayerEntity.class).invoke(null,player);
+        return type.getMethod("getQuestFromGiver",UUID.class).invoke(state,giver);
+    }
+
+    /** A second actual connected player, not a fabricated player/progress.
+     * Re-enter the verified native claim method directly to test provider
+     * shared progress independently of Towns' outer dialogue trade guard. */
+    static void verifySharedVisitor(ServerPlayerEntity visitor)throws Exception{
+        require(sharedGiver!=null&&sharedDefinition!=null&&sharedProgress!=null,"Missing native shared claim witness");
+        var world=visitor.getServerWorld();
+        require(world.getEntity(sharedGiver) instanceof VillagerEntity,"Shared claimant NPC absent");
+        var giver=(VillagerEntity)world.getEntity(sharedGiver);
+        var receipt=SpecialistCandidate.get(giver);
+        require(receipt!=null&&receipt.claimant()!=null&&!receipt.claimant().equals(visitor.getUuid()),"Shared visitor is claimant");
+        var inv=visitor.getInventory();
+        var saved=new ArrayList<ItemStack>();
+        for(int i=0;i<inv.size();i++)saved.add(inv.getStack(i).copy());
+        int selected=inv.selectedSlot;
+        var pos=visitor.getPos();
+        float yaw=visitor.getYaw(),pitch=visitor.getPitch();
+        try(var mode=new SharedMode()){
+            visitor.teleport(world,giver.getX()+1,giver.getY(),giver.getZ(),yaw,pitch);
+            var nativeProgress=visitor.getClass().getMethod("mebahelrpgrquest$getQuestFromGiver",UUID.class).invoke(visitor,sharedGiver);
+            require(nativeProgress==sharedProgress&&sharedProgress(visitor,sharedGiver)==sharedProgress
+                    &&(boolean)nativeProgress.getClass().getMethod("isClaimed").invoke(nativeProgress),
+                    "Second player did not observe the same claimed shared progress");
+            require(!QuestIntegration.introductionsComplete(visitor,sharedGiver),"Shared progress leaked invitation entitlement");
+            inv.clear();
+            var supplies=new LinkedHashMap<Item,Integer>();
+            for(var objective:(List<?>)sharedDefinition.getClass().getMethod("allObjectives").invoke(sharedDefinition)){
+                var type=objective.getClass();
+                if(!(boolean)type.getMethod("isCollectItemObjective").invoke(objective))continue;
+                var item=Registries.ITEM.get((Identifier)type.getMethod("getItemId").invoke(objective));
+                supplies.merge(item,(int)type.getMethod("getAmount").invoke(objective),Integer::sum);
+            }
+            int slot=0;
+            for(var entry:supplies.entrySet())inv.setStack(slot++,new ItemStack(entry.getKey(),entry.getValue()));
+            var dialogue=Class.forName("net.mebahelrpgrquest.network.QuestDialogueNetworking");
+            var claim=dialogue.getDeclaredMethod("handleClaimReward",ServerPlayerEntity.class,
+                    net.minecraft.entity.LivingEntity.class,Identifier.class,sharedDefinition.getClass());
+            claim.setAccessible(true);
+            claim.invoke(null,visitor,giver,new Identifier(receipt.choice().questId()),sharedDefinition);
+            for(var entry:supplies.entrySet())require(com.example.mcatowns.util.InventoryHelper.count(inv,entry.getKey())==entry.getValue(),
+                    "Shared replay consumed second player's supplies");
+            require(receipt.equals(SpecialistCandidate.get(giver))&&!QuestIntegration.introductionsComplete(visitor,sharedGiver),
+                    "Shared replay changed claimant");
+            require(!com.example.mcatowns.town.SpecialistInvitationService.invite(visitor,giver),"Shared visitor stole invitation");
+            System.out.println("TOWN_SPECIALIST_SHARED_VISITOR_DENIED_OK");
+        }finally{
+            inv.clear();
+            for(int i=0;i<saved.size();i++)inv.setStack(i,saved.get(i));
+            inv.selectedSlot=selected;
+            visitor.teleport(world,pos.x,pos.y,pos.z,yaw,pitch);
+        }
+    }
+
     private void restore(){
         MCATownsConfig.get().specialistChancePercent=oldChance;
         if(registryField!=null&&oldRegistry!=null)try{registryField.set(manager,oldRegistry);}

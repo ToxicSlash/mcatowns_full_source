@@ -184,7 +184,8 @@ def connected_probe(root, mods, binary, project):
     # Reopen exactly the world containing the actual native claim givers.
     # No second client or recreated candidate; retain the first launch evidence.
     for marker in ("TOWN_SPECIALIST_TRAVEL_49_50_OK", "TOWN_SPECIALIST_REGISTER_AND_TRADE_OK",
-                   "TOWN_SPECIALIST_SOURCE_UNLOADED_OK", "TOWN_SPECIALIST_UNLOADED_TRAVEL_OK"):
+                   "TOWN_SPECIALIST_SOURCE_UNLOADED_OK", "TOWN_SPECIALIST_UNLOADED_TRAVEL_OK",
+                   "TOWN_SPECIALIST_SHARED_OWNER_CLAIM_OK", "TOWN_SPECIALIST_SHARED_VISITOR_DENIED_OK"):
         if marker not in server_log.read_text(encoding="utf-8", errors="replace"):
             raise RuntimeError("Missing specialist lifecycle witness: " + marker)
     receipt_manifest = shared / "specialist-restart.properties"
