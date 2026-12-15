@@ -1,6 +1,11 @@
 package com.example.mcatowns.gametest;
 
-import com.example.mcatowns.town.SpecialistCandidate;
+import com.example.mcatowns.town.*;
+import com.example.mcatowns.integration.MCAIntegration;
+import com.example.mcatowns.util.InventoryHelper;
+import net.minecraft.item.ItemStack;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
 import com.example.mcatowns.town.SpecialistIntroductionCatalog;
 import com.example.mcatowns.town.SpecialistOrigin;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -25,6 +30,7 @@ import java.util.UUID;
 final class SpecialistClaimRestartFixture {
     static final String TAG="mcatowns_ci_specialist_restart";
     private static final BlockPos PARK=new BlockPos(8,240,8);
+    private static UUID architectId,smithId;
     private SpecialistClaimRestartFixture(){}
 
     static void retain(ServerWorld world,List<VillagerEntity> villagers)throws IOException{
@@ -47,6 +53,10 @@ final class SpecialistClaimRestartFixture {
             }
             expected.setProperty("id."+i,villager.getUuid().toString());
             snapshot(expected,i,villager);
+            if(decision!=null&&decision.choice()!=null){
+                if(decision.choice().role()==SpecialistType.ARCHITECT)architectId=villager.getUuid();
+                if(decision.choice().role()==SpecialistType.BLACKSMITH)smithId=villager.getUuid();
+            }
             villager.setAiDisabled(true);
             villager.setNoGravity(true);
             villager.setInvulnerable(true);
@@ -89,6 +99,21 @@ final class SpecialistClaimRestartFixture {
             require(residents.equals(data.getResidents())&&!data.getSpecialists().containsKey(giver.getUuid()),"Invitation added employment");
             for(int i=0;i<items.size();i++)require(net.minecraft.item.ItemStack.areEqual(items.get(i),player.getInventory().getStack(i)),"Invitation charged inventory");
             System.out.println("TOWN_SPECIALIST_INVITATION_OWNER_OK");
+            if(SpecialistLifecycleActivation.enabled()){
+                require(SpecialistTradeGuard.blocked(giver),"Pending architect not trade-blocked");
+                player.teleport(world,entry.departure().x+49,entry.departure().y,entry.departure().z,yaw,pitch);
+                require(SpecialistRelocationService.advance(player,giver.getUuid())==SpecialistRelocationService.Result.NOT_DEPARTED,
+                        "Specialist relocated before 50 blocks");
+                player.teleport(world,entry.departure().x+50,entry.departure().y,entry.departure().z,yaw,pitch);
+                var result=SpecialistRelocationService.advance(player,giver.getUuid());
+                require(result==SpecialistRelocationService.Result.ARRIVED,"Exact 50-block relocation failed: "+result);
+                var arrived=SpecialistInvitations.get(world).find(giver.getUuid());
+                require(arrived.phase()==SpecialistInvitations.Phase.ARRIVED&&world.getEntity(giver.getUuid())==giver
+                        &&SpecialistArrival.get(giver)!=null&&!data.getResidents().contains(giver.getUuid()),"Arrival identity or state mismatch");
+                require(SpecialistRelocationService.advance(player,giver.getUuid())==SpecialistRelocationService.Result.ALREADY_ARRIVED
+                        &&arrived.equals(SpecialistInvitations.get(world).find(giver.getUuid())),"Arrival replay reset deadline");
+                System.out.println("TOWN_SPECIALIST_TRAVEL_49_50_OK");
+            }
         }finally{player.teleport(world,original.x,original.y,original.z,yaw,pitch);}
     }
 
@@ -108,7 +133,75 @@ final class SpecialistClaimRestartFixture {
         }finally{visitor.teleport(world,original.x,original.y,original.z,yaw,pitch);}
     }
 
+    /** Run after earned Hamlet and existing service witnesses. Only registered
+     * building metadata is seeded for the smith; actual bed, native claimant,
+     * relocation and registration use the production server transaction. */
+    static void registerSmith(ServerPlayerEntity player,TownContext town,TownSavedData data,BlockPos base)throws Exception{
+        if(!SpecialistLifecycleActivation.enabled())return;
+        var world=player.getServerWorld();
+        require(world.getEntity(smithId) instanceof VillagerEntity,"Native claimed smith missing");
+        var smith=(VillagerEntity)world.getEntity(smithId);
+        require(!SpecialistTradeGuard.blocked(smith),"Wild smith trade prematurely blocked");
+        var before=new java.util.ArrayList<ItemStack>();
+        var inventory=player.getInventory();
+        for(int i=0;i<inventory.size();i++)before.add(inventory.getStack(i).copy());
+        var pos=player.getPos();
+        float yaw=player.getYaw(),pitch=player.getPitch();
+        var workplace=RegisteredTownBuilding.legacy("blacksmith",base.add(0,8,-8));
+        var supply=RegisteredTownBuilding.legacy("storehouse",base.add(4,8,-8));
+        try{
+            require(data.getTownRank()==TownRank.HAMLET&&MCAIntegration.supportsRecruitment(smith),"Smith fixture prerequisites");
+            player.teleport(world,smith.getX()+1,smith.getY(),smith.getZ(),yaw,pitch);
+            require(SpecialistInvitationService.invite(player,smith),"Native smith invitation failed");
+            var entry=SpecialistInvitations.get(world).find(smithId);
+            require(SpecialistRegistrationService.register(player,smithId)!=SpecialistRegistrationService.Result.REGISTERED,
+                    "Pre-arrival registration accepted");
+            player.teleport(world,entry.departure().x+50,entry.departure().y,entry.departure().z,yaw,pitch);
+            require(SpecialistRelocationService.advance(player,smithId)==SpecialistRelocationService.Result.ARRIVED,"Smith relocation failed");
+            player.teleport(world,smith.getX()+1,smith.getY(),smith.getZ(),yaw,pitch);
+            require(SpecialistRegistrationService.check(player,smith)==SpecialistRegistrationService.Result.WORKPLACE,
+                    "Missing workplace did not block smith");
+            require(data.registerBuilding(workplace)&&data.registerBuilding(supply),"Smith fixture building registration");
+            TownBuildingService.refreshDerivedValues(data);
+            inventory.clear();
+            int fee=com.example.mcatowns.config.MCATownsConfig.get().specialistRecruitmentCost;
+            var coin=TownMoney.feeCoin();
+            inventory.setStack(0,new ItemStack(coin,Math.max(0,fee-1)));
+            if(fee>0)require(SpecialistRegistrationService.register(player,smithId)==SpecialistRegistrationService.Result.PAYMENT,
+                    "Short fee accepted or bed unavailable");
+            inventory.setStack(0,new ItemStack(coin,fee));
+            var result=SpecialistRegistrationService.register(player,smithId);
+            require(result==SpecialistRegistrationService.Result.REGISTERED,"Native registration failed: "+result);
+            var home=data.getSpecialistHome(smithId);
+            require(home!=null&&"blacksmith".equals(data.getSpecialists().get(smithId))
+                    &&data.getResidents().contains(smithId)&&InventoryHelper.count(inventory,coin)==0
+                    &&MCAIntegration.ownsNativeHome(world,smith,home.bed())
+                    &&TownWorkforceSystem.assignedBuilding(data,smithId).id().equals(workplace.id())
+                    &&SpecialistInvitations.get(world).find(smithId).phase()==SpecialistInvitations.Phase.COMMITTED,
+                    "Native registration did not commit exact home/workplace/fee");
+            player.teleport(world,smith.getX()+1,smith.getY(),smith.getZ(),yaw,pitch);
+            inventory.setStack(0,new ItemStack(coin,fee));
+            require(SpecialistRegistrationService.register(player,smithId)!=SpecialistRegistrationService.Result.REGISTERED
+                    &&InventoryHelper.count(inventory,coin)==fee,"Registration replay charged");
+            require(SpecialistTradeGuard.blocked(smith),"Employed smith not trade-blocked");
+            smith.setCustomer(player);
+            require(smith.getCustomer()!=player,"Native customer assignment bypassed guard");
+            var dialogue=Class.forName("net.mebahelrpgrquest.network.QuestDialogueNetworking");
+            var action=dialogue.getDeclaredMethod("handleDialogueAction",ServerPlayerEntity.class,UUID.class,Identifier.class,int.class);
+            action.setAccessible(true);
+            int trade=dialogue.getField("ACTION_TRADE").getInt(null);
+            action.invoke(null,player,smithId,new Identifier(SpecialistCandidate.get(smith).choice().questId()),trade);
+            require(smith.getCustomer()!=player&&!(player.currentScreenHandler instanceof net.minecraft.screen.MerchantScreenHandler),
+                    "Stale provider Trade opened merchant");
+            System.out.println("TOWN_SPECIALIST_REGISTER_AND_TRADE_OK");
+        }finally{
+            for(int i=0;i<before.size();i++)inventory.setStack(i,before.get(i));
+            player.teleport(world,pos.x,pos.y,pos.z,yaw,pitch);
+        }
+    }
+
     private static VillagerEntity claimedArchitect(ServerWorld world){
+        if(architectId!=null&&world.getEntity(architectId) instanceof VillagerEntity v)return v;
         return world.getEntitiesByClass(VillagerEntity.class,new Box(PARK).expand(16),e->e.getCommandTags().contains(TAG))
                 .stream().filter(e->{var d=SpecialistCandidate.get(e);return d!=null&&d.choice()!=null&&d.claimant()!=null
                         &&d.choice().role()==com.example.mcatowns.town.SpecialistType.ARCHITECT;})
@@ -141,7 +234,8 @@ final class SpecialistClaimRestartFixture {
         int[] ticks={0};
         ServerTickEvents.END_SERVER_TICK.register(server->{
             var world=server.getOverworld();
-            var entities=world.getEntitiesByClass(VillagerEntity.class,new Box(PARK).expand(16),e->e.getCommandTags().contains(TAG));
+            var entities=ids.stream().map(world::getEntity).filter(VillagerEntity.class::isInstance)
+                    .map(VillagerEntity.class::cast).filter(e->e.getCommandTags().contains(TAG)).toList();
             if(entities.size()<4){
                 if(++ticks[0]>=200)throw new IllegalStateException("Saved native claim cohort missing: "+entities.size());
                 return;
@@ -155,12 +249,32 @@ final class SpecialistClaimRestartFixture {
                 snapshot(actual,i,villager);
             }
             require(expected.equals(actual),"Native claim persistence mismatch: expected="+expected+" actual="+actual);
-            var architect=claimedArchitect(world);
+            var architect=entities.stream().filter(e->{var d=SpecialistCandidate.get(e);return d!=null&&d.choice()!=null
+                    &&d.choice().role()==SpecialistType.ARCHITECT;}).findFirst().orElseThrow();
             var receipt=SpecialistCandidate.get(architect);
             var invitation=com.example.mcatowns.town.SpecialistInvitations.get(world).find(architect.getUuid());
             require(invitation!=null&&invitation.owner().equals(receipt.claimant())
                     &&invitation.choice().equals(receipt.choice())
                     &&PlayerTownOwner.matches(world,invitation),"Invitation did not survive actual restart");
+            if(SpecialistLifecycleActivation.enabled()){
+                var smith=entities.stream().filter(e->{var d=SpecialistCandidate.get(e);return d!=null&&d.choice()!=null
+                        &&d.choice().role()==SpecialistType.BLACKSMITH;}).findFirst().orElseThrow();
+                var registered=SpecialistInvitations.get(world).find(smith.getUuid());
+                require(registered!=null&&registered.phase()==SpecialistInvitations.Phase.COMMITTED
+                        &&SpecialistArrival.get(smith)!=null&&SpecialistArrival.get(smith).time()==registered.arrivedAt(),
+                        "Registered specialist lost arrival/terminal state on restart");
+                var town=TownSavedData.get(world,registered.townId());
+                var home=town.getSpecialistHome(smith.getUuid());
+                require(home!=null&&town.getResidents().contains(smith.getUuid())
+                        &&"blacksmith".equals(town.getSpecialists().get(smith.getUuid()))
+                        &&MCAIntegration.ownsNativeHome(world,smith,home.bed())
+                        &&TownWorkforceSystem.assignedBuilding(town,smith.getUuid())!=null
+                        &&SpecialistTradeGuard.blocked(smith),"Registered specialist did not survive restart");
+                require(invitation.phase()==SpecialistInvitations.Phase.ARRIVED
+                        &&SpecialistArrival.get(architect)!=null&&SpecialistArrival.get(architect).time()==invitation.arrivedAt(),
+                        "Pending architect lost original arrival deadline");
+                System.out.println("TOWN_SPECIALIST_REGISTERED_RESTART_OK");
+            }
             System.out.println("TOWN_SPECIALIST_INVITATION_RESTART_OK");
             System.out.println("TOWN_NATIVE_SPECIALIST_WORLD_RESTART_OK roles=3 born=1");
             server.stop(false);

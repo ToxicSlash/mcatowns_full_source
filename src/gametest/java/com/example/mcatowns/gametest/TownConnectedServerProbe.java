@@ -276,6 +276,11 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     ScholarFixture.verify(player,data,BASE.add(0,8,-8),feeCoin);
                     TownLootFixture.verify(player,BASE.add(0,8,-8));
                     questContract.requireComplete();
+                    SpecialistClaimRestartFixture.registerSmith(player,town,data,BASE);
+                    // The smith remains employed for the real restart. Retain
+                    // the exact current building identity set for visitor denial.
+                    foundedBuildings=data.getRegisteredBuildings().stream().map(RegisteredTownBuilding::id)
+                            .collect(java.util.stream.Collectors.toSet());
                     advance("owner_complete");
                 }
             } catch (Exception e) {

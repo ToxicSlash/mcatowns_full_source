@@ -81,7 +81,7 @@ def connected_probe(root, mods, binary, project):
     server_log = OUT / "connected-server.log"
     client_log = OUT / "connected-client.log"
     with server_log.open("w", encoding="utf-8") as output:
-        server = subprocess.Popen(["java", "-Xmx3G", "-Dtown.test.profile=true",
+        server = subprocess.Popen(["java", "-Xmx3G", "-Dtown.test.profile=true", "-Dtown.test.specialistLifecycle=true",
                                    "-Dtown.test.pairedCozy=" + str(paired).lower(), "-Dtown.test.connected=" + str(shared),
                                    "-jar", str(launcher), "nogui"], cwd=server_dir,
                                   stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT)
@@ -183,15 +183,20 @@ def connected_probe(root, mods, binary, project):
         raise RuntimeError("Connected fixture server did not stop cleanly")
     # Reopen exactly the world containing the actual native claim givers.
     # No second client or recreated candidate; retain the first launch evidence.
+    for marker in ("TOWN_SPECIALIST_TRAVEL_49_50_OK", "TOWN_SPECIALIST_REGISTER_AND_TRADE_OK"):
+        if marker not in server_log.read_text(encoding="utf-8", errors="replace"):
+            raise RuntimeError("Missing specialist lifecycle witness: " + marker)
     receipt_manifest = shared / "specialist-restart.properties"
     if not receipt_manifest.is_file():
         raise RuntimeError("Native specialist restart manifest missing")
     receipt_log = OUT / "connected-specialist-restart.log"
     try:
-        execute(["java", "-Xmx3G", "-Dtown.test.specialistRestart=" + str(receipt_manifest),
+        execute(["java", "-Xmx3G", "-Dtown.test.specialistLifecycle=true", "-Dtown.test.specialistRestart=" + str(receipt_manifest),
                  "-jar", str(launcher), "nogui"], server_dir, receipt_log, 240)
         if "TOWN_NATIVE_SPECIALIST_WORLD_RESTART_OK roles=3 born=1" not in receipt_log.read_text(encoding="utf-8", errors="replace"):
             raise RuntimeError("Native specialist restart proof absent")
+        if "TOWN_SPECIALIST_REGISTERED_RESTART_OK" not in receipt_log.read_text(encoding="utf-8", errors="replace"):
+            raise RuntimeError("Registered specialist restart proof absent")
     finally:
         if receipt_log.is_file():
             print(receipt_log.read_text(encoding="utf-8", errors="replace")[-16000:])
