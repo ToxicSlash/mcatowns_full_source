@@ -2,7 +2,19 @@ MCA Towns (Fabric 1.20.1)
 
 This project is an MCA Reborn addon that binds Mayor Desk governance to real MCA towns.
 
-Implemented:
+## ADADV 2.0 release goal
+
+Ship a stable, lightweight settlement layer for the private Fabric 1.20.1 pack.
+
+1. Keep the Camp-to-Hamlet loop playable through founding, buildings, residents, food, basic services and civic requests.
+2. Activate one native specialist path through invitation, arrival, employment and useful work. Eligible candidates must have spawned as adult vanilla villagers outside villages, including qualifying prison spawns. Preserve owner permissions and save state.
+3. Optimise town ticks, building scans, recruitment and sync for a busy Hamlet. Qualify the candidate with the real MCA and farming providers in the authorised disposable pack.
+4. Refine specialist presentation, higher ranks, social expansion, festivals and advanced trade after stable release.
+
+[Current handoff](CURRENT_HANDOFF.md) · [Development history](docs/IMPLEMENTATION_PLAN.md) · [Runner guidelines](https://github.com/ToxicSlash/adadv-cozy-addons/blob/main/docs/DEVHUB_RUNNER_STANDARD.md) · [Performance guidelines](https://github.com/ToxicSlash/adadv-cozy-addons/blob/main/docs/ADADV_PERFORMANCE_STANDARD.md)
+
+## Implemented
+
 - Mayor Desk / Treasury / Barracks blocks
 - Vanilla Bell marker for player-founded towns
 - Blueprint Scrap item

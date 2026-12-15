@@ -1,6 +1,9 @@
-# MCA Towns · dev · Stage 3
+# MCA Towns · dev · stable Hamlet
 
-- **Stage and goal:** Stable modpack-ready Hamlet; activate native specialist recruitment.
-- **Accepted:** `7e3938a` [DevHub](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49649416362) all passed, including actual shared-owner claim and visitor denial; prior loaded/unloaded travel, employment, trade, restart and active expiry accepted.
-- **Next and done when:** cancellation tombstone/death/dimension/town deletion safeguards and actual unloaded-expiry reload witness staged; require hosted and runtime passes. Then activate pinned native quest catalogue with real resource reload and verify default production path.
-- **Scope and reference:** No duplicate manual dispatch/full pack; production inactive, same-dimension admission. [Feature history](docs/IMPLEMENTATION_PLAN.md#specialist-invitation-relocation-and-registration-stage-3-batch-b) · [Standard](https://github.com/ToxicSlash/adadv-cozy-addons/blob/main/docs/DEVHUB_RUNNER_STANDARD.md).
+**Stage.** Ship a reliable Camp-to-Hamlet loop and basic native specialist recruitment through employment and useful work.
+
+**Accepted.** [Shared-owner and visitor checks](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49649416362), plus earlier travel, employment and restart. The latest cancellation and unloaded-expiry revision passed its [hosted build](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49653245527) and [MCA integration](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49653245518).
+
+**Next and done when.** Correlate the latest run with the specific cancellation and expiry markers, then activate the pinned native quest catalogue. Require a normal player invitation, recruitment and employment after resource reload. Keep origin eligibility and owner permission checks. Batch a busy-Hamlet performance check around scans, recruitment queues and UI sync.
+
+**References.** [Goals](README.md) · [Milestones and evidence](docs/IMPLEMENTATION_PLAN.md#delivery-milestones-and-feature-history)
