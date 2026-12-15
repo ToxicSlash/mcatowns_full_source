@@ -157,7 +157,14 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                 if (phase.equals("visitor_map") && ticks >= 60 && !Files.exists(shared.resolve("ack-visitor_map"))
                         && client.currentScreen instanceof TownBlueprintScreen) {
                     var view = McaBlueprintScreenBridge.getView();
-                    if (view == null || view.founding() || view.registeredBuildings().size() != 3) return;
+                    if (view == null || view.founding()) return;
+                    var expected=new java.util.HashSet<>(Files.readAllLines(shared.resolve("visitor-expected-buildings")));
+                    var actual=view.registeredBuildings().stream().map(b->b.id().toString())
+                            .collect(java.util.stream.Collectors.toSet());
+                    if(expected.isEmpty()||!actual.equals(expected)||view.registeredBuildings().size()!=expected.size()){
+                        if(ticks<120)return;
+                        throw new IllegalStateException("Visitor map building IDs mismatch: expected="+expected+" actual="+actual);
+                    }
                     if (view.canManage() || view.canRemove()) throw new IllegalStateException("Visitor received management permissions");
                     Files.writeString(shared.resolve("ack-visitor_map"), "verified");
                     System.out.println("TOWN_CONNECTED_VISITOR_MAP_OK");

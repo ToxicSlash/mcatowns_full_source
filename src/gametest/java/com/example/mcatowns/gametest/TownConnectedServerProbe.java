@@ -281,6 +281,8 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     // the exact current building identity set for visitor denial.
                     foundedBuildings=data.getRegisteredBuildings().stream().map(RegisteredTownBuilding::id)
                             .collect(java.util.stream.Collectors.toSet());
+                    Files.write(shared.resolve("visitor-expected-buildings"),foundedBuildings.stream()
+                            .map(java.util.UUID::toString).sorted().toList());
                     advance("owner_complete");
                 }
             } catch (Exception e) {
