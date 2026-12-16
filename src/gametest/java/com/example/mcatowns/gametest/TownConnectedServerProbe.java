@@ -777,6 +777,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
             world.getGameRules().get(GameRules.RANDOM_TICK_SPEED).set(uaPreviousRandomTicks, world.getServer());
             com.example.mcatowns.integration.FarmWeedMaintenanceService.removeTown(world, UA_TOWN);
             verifyNativeVillageFarmBootstrap(world);
+            FarmCacheProfileFixture.verify(world);
             advance("complete");
         } else throw new IllegalStateException("Unexpected natural UA phase " + phase);
     }

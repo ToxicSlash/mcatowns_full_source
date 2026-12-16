@@ -149,6 +149,11 @@ def connected_probe(root, mods, binary, project):
                            "TOWN_NATIVE_VILLAGE_FARM_BOOTSTRAP_OK"):
                 if marker not in server_text:
                     raise RuntimeError("Missing natural Unloaded Activity proof: " + marker)
+            if server_text.count("TOWN_FARM_CACHE_PROFILE trial=") < 3:
+                raise RuntimeError("Missing three fixed-workload farm cache profiles")
+            for marker in ("TOWN_FARM_CACHE_SCOPE_OK", "TOWN_FARM_CACHE_CLEANUP_OK"):
+                if marker not in server_text:
+                    raise RuntimeError("Missing farm cache scope proof: " + marker)
             if paired and "TOWN_COZY_NATURAL_HISTORY_OK" not in server_text:
                 raise RuntimeError("Missing native Cozy historical growth odds proof")
             if "TOWN_BLUEPRINT_PACKET compact=true" not in server_text:
