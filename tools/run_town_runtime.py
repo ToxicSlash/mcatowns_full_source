@@ -202,6 +202,13 @@ def connected_probe(root, mods, binary, project):
                    "TOWN_SPECIALIST_REGISTER_UI_OK", "TOWN_SPECIALIST_EMPLOYED_SERVICE_OK"):
         if marker not in server_log.read_text(encoding="utf-8", errors="replace"):
             raise RuntimeError("Missing specialist lifecycle witness: " + marker)
+    client_text = client_log.read_text(encoding="utf-8", errors="replace")
+    for marker in ("TOWN_SPECIALIST_ENTITY_INTERACT phase=specialist_invite_ui sneak=true",
+                   "TOWN_SPECIALIST_ENTITY_INTERACT phase=specialist_register_ui sneak=true",
+                   "TOWN_SPECIALIST_ENTITY_INTERACT phase=specialist_repair_ui sneak=false",
+                   "TOWN_SPECIALIST_REPAIR_CLIENT_OK"):
+        if marker not in client_text:
+            raise RuntimeError("Missing direct specialist interaction witness: " + marker)
     receipt_manifest = shared / "specialist-restart.properties"
     if not receipt_manifest.is_file():
         raise RuntimeError("Native specialist restart manifest missing")

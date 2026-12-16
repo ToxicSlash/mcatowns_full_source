@@ -96,7 +96,7 @@ Residents and specialists:
 - Configurable 3% one-time roll for original adult vanilla villagers spawned outside villages and converted by MCA; village-origin, born, juvenile and unknown sources excluded.
 - Release specialists: Architect, Blacksmith and Scholar; existing Jeweler records preserved, new Jeweler content deferred. Duplicate roles rejected per town.
 - Pinned Mebahel RPG Quest 2.0.5 loads nine introductions through the built-in resource pack. Missing/unsupported provider or incomplete catalogue prevents new specialist selection rather than bypassing the quest.
-- Actual claimant invites for free; after travelling 50 blocks the same NPC arrives, with 72,000 elapsed ticks to register. Employment requires suitable registered bed, matching workplace, capacity, slot and configured currency. Native trading blocked while invited/employed. Activation staged on dev; normal player path verification pending.
+- Actual claimant invites for free; after travelling 50 blocks the same NPC arrives, with 72,000 elapsed ticks to register. Employment requires suitable registered bed, matching workplace, capacity, slot and configured currency. Native trading blocked while invited/employed. Catalogue and reduced connected invite, employment, paid repair, ownership, restart and expiry verified on dev. Direct entity interaction and installed-pack qualification tracked in the handoff.
 - An employed Architect provides persistent building research.
 
 Requests and bounties:

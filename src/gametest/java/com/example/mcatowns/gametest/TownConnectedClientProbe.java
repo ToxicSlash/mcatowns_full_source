@@ -16,6 +16,8 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
     private boolean sent;
     private boolean done;
     private int furnitureStep;
+    private boolean specialistEntryStarted;
+    private boolean specialistInteractionSent;
     private static boolean click(TownBlueprintScreen screen,String label,boolean prefix){
         for(var child:((net.minecraft.client.gui.screen.Screen)screen).children()) {
             if(!(child instanceof net.minecraft.client.gui.widget.ButtonWidget))continue;
@@ -47,6 +49,8 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                     current = phase;
                     ticks = 0;
                     sent = false;
+                    specialistEntryStarted = false;
+                    specialistInteractionSent = false;
                 }
                 if (++ticks < 20) return;
                 if (!sent) {
@@ -79,17 +83,60 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                         case "recruit_blocked", "recruit_buy", "recruit_repeat" ->
                                 ModNetworking.sendRecruitVillager(java.util.UUID.fromString(Files.readString(shared.resolve("recruit-npc"))));
                         case "progression_recruit", "specialist_unloaded_travel" -> { /* Server-driven observation. */ }
-                        case "specialist_invite_ui", "specialist_register_ui" -> {
-                            if(!(client.currentScreen instanceof com.example.mcatowns.screen.VillagerTownScreen screen))return;
+                        case "specialist_invite_ui", "specialist_register_ui", "specialist_repair_ui" -> {
+                            var npcId=java.util.UUID.fromString(Files.readString(shared.resolve("specialist-npc")));
+                            boolean repair=phase.equals("specialist_repair_ui");
+                            boolean sneak=!repair;
+                            // Exercise vanilla entity interaction, including the client/server
+                            // UseEntityCallback, rather than the server fixture opening the UI.
+                            if(!specialistEntryStarted){
+                                client.setScreen(null);
+                                client.options.sneakKey.setPressed(sneak);
+                                specialistEntryStarted=true;
+                                return;
+                            }
+                            if(!specialistInteractionSent){
+                                if(client.interactionManager==null||client.player.isSneaking()!=sneak){
+                                    if(ticks>100)throw new IllegalStateException("Sneak input did not reach player: "+phase);
+                                    return;
+                                }
+                                var nearby=client.world.getEntitiesByClass(net.minecraft.entity.passive.VillagerEntity.class,
+                                        client.player.getBoundingBox().expand(3),e->e.getUuid().equals(npcId));
+                                if(nearby.isEmpty()||client.player.squaredDistanceTo(nearby.get(0))>9.0){
+                                    if(ticks>100)throw new IllegalStateException("Actual specialist interaction target not nearby: "+phase);
+                                    return;
+                                }
+                                try{
+                                    var result=client.interactionManager.interactEntity(client.player,nearby.get(0),
+                                            net.minecraft.util.Hand.MAIN_HAND);
+                                    if(sneak&&!result.isAccepted())throw new IllegalStateException("Sneak interaction not accepted: "+phase);
+                                }finally{
+                                    client.options.sneakKey.setPressed(false);
+                                }
+                                specialistInteractionSent=true;
+                                System.out.println("TOWN_SPECIALIST_ENTITY_INTERACT phase="+phase+" sneak="+sneak);
+                                return;
+                            }
+                            if(!(client.currentScreen instanceof com.example.mcatowns.screen.VillagerTownScreen screen)){
+                                if(ticks>160)throw new IllegalStateException("Entity interaction did not open Towns view: "+phase+" screen="+client.currentScreen);
+                                return;
+                            }
                             var field=com.example.mcatowns.screen.VillagerTownScreen.class.getDeclaredField("view");
                             field.setAccessible(true);
                             var view=(com.example.mcatowns.network.VillagerTownView)field.get(screen);
                             boolean register=phase.equals("specialist_register_ui");
-                            if(!view.villagerId().equals(java.util.UUID.fromString(Files.readString(shared.resolve("specialist-npc"))))
-                                    ||!view.recruitmentPhase().equals(register?"ARRIVED":"OFFER"))return;
-                            if(!view.canInvite()||!view.introductionsComplete()||view.employed())
-                                throw new IllegalStateException("Specialist view denied valid player action: "+view);
-                            String label=register?"Register specialist":"Invite specialist";
+                            if(!view.villagerId().equals(npcId))return;
+                            if(repair){
+                                if(!view.employed()||!view.specialist().equals("Blacksmith")
+                                        ||!view.repairEligible()||view.repairDamage()!=100
+                                        ||!view.repairItemId().equals("minecraft:iron_sword")||view.repairCost()<=0)
+                                    throw new IllegalStateException("Employed specialist interaction did not quote valid repair: "+view);
+                            }else{
+                                if(!view.recruitmentPhase().equals(register?"ARRIVED":"OFFER"))return;
+                                if(!view.canInvite()||!view.introductionsComplete()||view.employed())
+                                    throw new IllegalStateException("Specialist view denied valid player action: "+view);
+                            }
+                            String label=repair?"Repair held item ("+view.repairCost()+" currency)":register?"Register specialist":"Invite specialist";
                             boolean clicked=false;
                             for(var child:((net.minecraft.client.gui.screen.Screen)screen).children()){
                                 if(child instanceof net.minecraft.client.gui.widget.ButtonWidget button&&button.active
@@ -100,6 +147,7 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                             }
                             if(!clicked)throw new IllegalStateException("Specialist button unavailable: "+label);
                             System.out.println("TOWN_SPECIALIST_CLIENT_CLICK "+label);
+                            if(repair)System.out.println("TOWN_SPECIALIST_REPAIR_CLIENT_OK");
                         }
                         case "research_remote", "research_blocked", "research_cost", "research_buy" ->
                                 ModNetworking.sendResearch(java.util.UUID.fromString(Files.readString(shared.resolve("research-npc"))), "park");

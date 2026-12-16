@@ -309,6 +309,9 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     advance("specialist_register_ui");
                 }else if(phase.equals("specialist_register_ui")){
                     specialistSmith.afterRegistration();
+                    advance("specialist_repair_ui");
+                }else if(phase.equals("specialist_repair_ui")){
+                    specialistSmith.afterRepair();
                     specialistSmith=null;
                     foundedBuildings=data.getRegisteredBuildings().stream().map(RegisteredTownBuilding::id)
                             .collect(java.util.stream.Collectors.toSet());

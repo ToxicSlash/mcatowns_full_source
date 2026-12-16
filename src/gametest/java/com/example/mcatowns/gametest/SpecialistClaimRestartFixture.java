@@ -171,7 +171,7 @@ final class SpecialistClaimRestartFixture {
             player.teleport(world,stand.getX()+.5,stand.getY(),stand.getZ()+.5,yaw,pitch);
             require(SpecialistInvitationService.canInvite(player,smith),"Claimed smith cannot invite");
             Files.writeString(Path.of(System.getProperty("town.test.connected"),"specialist-npc"),smithId.toString());
-            VillagerRecruitmentService.open(player,smith);
+            // The connected client must open the screen through actual sneak interaction.
         }
         void afterInvite(){
             var entry=SpecialistInvitations.get(world).find(smithId);
@@ -189,37 +189,43 @@ final class SpecialistClaimRestartFixture {
             TownBuildingService.refreshDerivedValues(data);
             player.getInventory().clear();
             player.getInventory().setStack(0,new ItemStack(coin,fee));
-            VillagerRecruitmentService.open(player,smith);
+            // The connected client opens the arrived villager's screen again.
         }
-        void afterRegistration()throws Exception{
+        void afterRegistration(){
+            var inventory=player.getInventory();
+            var home=data.getSpecialistHome(smithId);
+            require(home!=null&&"blacksmith".equals(data.getSpecialists().get(smithId))
+                    &&data.getResidents().contains(smithId)&&InventoryHelper.count(inventory,coin)==0
+                    &&MCAIntegration.ownsNativeHome(world,smith,home.bed())
+                    &&TownWorkforceSystem.assignedBuilding(data,smithId).id().equals(workplace.id())
+                    &&SpecialistInvitations.get(world).find(smithId).phase()==SpecialistInvitations.Phase.COMMITTED,
+                    "Registration button did not commit exact native home/workplace/fee");
+            System.out.println("TOWN_SPECIALIST_REGISTER_UI_OK");
+            player.teleport(world,smith.getX()+1,smith.getY(),smith.getZ(),yaw,pitch);
+            var sword=new ItemStack(net.minecraft.item.Items.IRON_SWORD);
+            sword.setDamage(100);
+            inventory.selectedSlot=0;
+            inventory.setStack(0,sword);
+            // Registration spent the entire recruitment fee. A valid repair price
+            // can be quoted before payment, but eligibility includes available funds.
+            var unfunded=BlacksmithRepairService.quote(player,data,smithId);
+            require(unfunded.cost()>0&&!unfunded.eligible(),
+                    "Expected priced but unfunded repair after registration: "+unfunded);
+            inventory.setStack(1,new ItemStack(coin,unfunded.cost()));
+            var quote=BlacksmithRepairService.quote(player,data,smithId);
+            require(quote.eligible()&&quote.cost()==unfunded.cost()
+                    &&quote.damage()==100&&quote.itemId().equals(unfunded.itemId()),
+                    "Funded employed smith repair unavailable: "+quote
+                            +" workplace="+TownWorkforceSystem.assignedBuilding(data,smithId));
+            // No direct service call: the client must reopen via ordinary interact
+            // and click its exact server-quoted repair button.
+        }
+        void afterRepair()throws Exception{
             var inventory=player.getInventory();
             try{
-                var home=data.getSpecialistHome(smithId);
-                require(home!=null&&"blacksmith".equals(data.getSpecialists().get(smithId))
-                        &&data.getResidents().contains(smithId)&&InventoryHelper.count(inventory,coin)==0
-                        &&MCAIntegration.ownsNativeHome(world,smith,home.bed())
-                        &&TownWorkforceSystem.assignedBuilding(data,smithId).id().equals(workplace.id())
-                        &&SpecialistInvitations.get(world).find(smithId).phase()==SpecialistInvitations.Phase.COMMITTED,
-                        "Registration button did not commit exact native home/workplace/fee");
-                System.out.println("TOWN_SPECIALIST_REGISTER_UI_OK");
-                player.teleport(world,smith.getX()+1,smith.getY(),smith.getZ(),yaw,pitch);
-                var sword=new ItemStack(net.minecraft.item.Items.IRON_SWORD);
-                sword.setDamage(100);
-                inventory.selectedSlot=0;
-                inventory.setStack(0,sword);
-                // Registration spent the entire recruitment fee. A valid repair price
-                // can be quoted before payment, but eligibility includes available funds.
-                var unfunded=BlacksmithRepairService.quote(player,data,smithId);
-                require(unfunded.cost()>0&&!unfunded.eligible(),
-                        "Expected priced but unfunded repair after registration: "+unfunded);
-                inventory.setStack(1,new ItemStack(coin,unfunded.cost()));
-                var quote=BlacksmithRepairService.quote(player,data,smithId);
-                require(quote.eligible()&&quote.cost()==unfunded.cost()
-                        &&quote.damage()==100&&quote.itemId().equals(unfunded.itemId()),
-                        "Funded employed smith repair unavailable: "+quote
-                                +" workplace="+TownWorkforceSystem.assignedBuilding(data,smithId));
-                BlacksmithRepairService.repair(player,smithId,quote.itemId(),quote.damage(),quote.cost());
-                require(sword.getDamage()==0&&InventoryHelper.count(inventory,coin)==0,"Newly employed smith service failed");
+                var sword=player.getMainHandStack();
+                require(sword.isOf(net.minecraft.item.Items.IRON_SWORD)&&sword.getDamage()==0
+                        &&InventoryHelper.count(inventory,coin)==0,"Newly employed smith UI repair/payment failed");
                 System.out.println("TOWN_SPECIALIST_EMPLOYED_SERVICE_OK");
                 require(SpecialistTradeGuard.blocked(smith),"Employed smith not trade-blocked");
                 smith.setCustomer(player);
