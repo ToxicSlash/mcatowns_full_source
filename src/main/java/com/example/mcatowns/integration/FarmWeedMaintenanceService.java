@@ -42,6 +42,23 @@ public final class FarmWeedMaintenanceService {
     private static final Map<ServerWorld, Map<String, Set<java.util.UUID>>> TOWN_WORKERS = new ConcurrentHashMap<>();
 
     private record WorkerFarm(String townId, Set<BlockPos> soil) { }
+    private record FarmStamp(TownSavedData data, long revision) { }
+    private static final Map<ServerWorld, Map<String, FarmStamp>> FARM_STAMPS = new ConcurrentHashMap<>();
+
+    // Preserve the old last-refreshed-town precedence for duplicated worker IDs
+    // in malformed or transitional saves. The normal unique-worker case is cheap.
+    private static boolean ownsCachedWorkerScopes(ServerWorld world, String townId) {
+        var byTown = TOWN_WORKERS.get(world);
+        var ids = byTown == null ? null : byTown.get(townId);
+        if (ids == null || ids.isEmpty()) return true;
+        var workers = WORKER_FARMS.get(world);
+        if (workers == null) return false;
+        for (var id : ids) {
+            var current = workers.get(id);
+            if (current == null || !townId.equals(current.townId())) return false;
+        }
+        return true;
+    }
 
     /** Optional cross-mod API. The query never loads terrain or walks entities.
      * Unassigned farmers retain native MCA behaviour. Assigned farm workers
@@ -107,11 +124,14 @@ public final class FarmWeedMaintenanceService {
         BOOTSTRAPPED_TOWNS.remove(world);
         WORKER_FARMS.remove(world);
         TOWN_WORKERS.remove(world);
+        FARM_STAMPS.remove(world);
     }
 
     public static void removeTown(ServerWorld world, String townId) {
         var towns = STAFFED_FARMS.get(world);
         if (towns != null) towns.remove(townId);
+        var stamps = FARM_STAMPS.get(world);
+        if (stamps != null) stamps.remove(townId);
         removeWorkerScopes(world, townId);
     }
 
@@ -119,6 +139,15 @@ public final class FarmWeedMaintenanceService {
 
     public static void refreshTown(ServerWorld world, TownContext context, TownSavedData data) {
         if (world == null || context == null || data == null) return;
+        var stamps = FARM_STAMPS.computeIfAbsent(world, ignored -> new ConcurrentHashMap<>());
+        var stamp = stamps.get(context.townId());
+        long revision = data.farmCacheRevision();
+        if (stamp != null && stamp.data() == data && stamp.revision() == revision) {
+            if (!ownsCachedWorkerScopes(world, context.townId())) {
+                refreshWorkerScopes(world, context.townId(), data);
+            }
+            return;
+        }
         refreshWorkerScopes(world, context.townId(), data);
         List<FarmArea> farms = staffedFarms(data);
         Map<String, List<FarmArea>> byTown = STAFFED_FARMS.computeIfAbsent(world, ignored -> new ConcurrentHashMap<>());
@@ -127,6 +156,7 @@ public final class FarmWeedMaintenanceService {
         } else {
             byTown.put(context.townId(), farms);
         }
+        stamps.put(context.townId(), new FarmStamp(data, revision));
     }
 
     /** Returns only cached, already-known staffed farms intersecting this chunk. */

@@ -84,6 +84,19 @@ public class TownSavedData extends PersistentState {
     private int foodCapacity = 0;
     private final Map<Long, RegisteredTownBuilding> registeredBuildings = new LinkedHashMap<>();
     private final Map<UUID, List<BlockPos>> buildingFootprints = new HashMap<>();
+    // Runtime-only cache version. A newly loaded instance always has its own identity.
+    private long farmCacheRevision;
+    public long farmCacheRevision() { return farmCacheRevision; }
+    private void invalidateFarmCache() { farmCacheRevision++; }
+
+    private static boolean farmCacheChanged(RegisteredTownBuilding before, RegisteredTownBuilding after) {
+        boolean wasFarm = "farm".equals(before.type()), isFarm = "farm".equals(after.type());
+        if (wasFarm != isFarm) return true;
+        if (!isFarm) return false;
+        return !before.anchor().equals(after.anchor()) || !before.minPos().equals(after.minPos())
+                || !before.maxPos().equals(after.maxPos()) || before.status() != after.status()
+                || !before.workers().equals(after.workers());
+    }
     // Last verified score survives restart/unload; refreshed on loaded inspections.
     private final Map<UUID,Integer> furnitureScores = new HashMap<>();
     // Runtime-only: startup/reload revalidate paid entitlements when loaded.
@@ -815,7 +828,10 @@ public class TownSavedData extends PersistentState {
     public boolean addResident(UUID id) {
         if (id == null || residents.size() >= populationCapacity) return false;
         boolean added = residents.add(id);
-        if (added) markDirty();
+        if (added) {
+            invalidateFarmCache();
+            markDirty();
+        }
         return added;
     }
 
@@ -858,6 +874,7 @@ public class TownSavedData extends PersistentState {
         var workers=new ArrayList<>(workplace.workers());
         workers.add(id);
         registeredBuildings.put(workplace.anchor().asLong(),TownWorkforceSystem.withStaffing(workplace,workers));
+        invalidateFarmCache();
         population=residents.size();
         markDirty();
         TownWorkforceSystem.refresh(this);
@@ -879,6 +896,7 @@ public class TownSavedData extends PersistentState {
         specialists.put(id, specialist.id());
         specialistCount = specialists.size();
         residents.add(id);
+        invalidateFarmCache();
         markDirty();
         return true;
     }
@@ -898,6 +916,7 @@ public class TownSavedData extends PersistentState {
             }
         }
         if (changed) {
+            invalidateFarmCache();
             specialistCount = specialists.size();
             population = residents.size();
             markDirty();
@@ -965,6 +984,7 @@ public class TownSavedData extends PersistentState {
         specialistCount = 0;
         registeredBuildings.clear();
         buildingFootprints.clear();
+        invalidateFarmCache();
         furnitureScores.clear();
         purchasedBuildingTiers.clear();
         researchUnlocks.clear();
@@ -1015,6 +1035,7 @@ public class TownSavedData extends PersistentState {
             return false;
         }
         registeredBuildings.put(pos.asLong(), building);
+        if ("farm".equals(building.type())) invalidateFarmCache();
         markDirty();
         return true;
     }
@@ -1035,6 +1056,7 @@ public class TownSavedData extends PersistentState {
         // order determines deterministic auto-assignment and duplicate repair.
         if (currentKey != targetKey) registeredBuildings.remove(currentKey);
         registeredBuildings.put(targetKey, building);
+        if (farmCacheChanged(current, building)) invalidateFarmCache();
         markDirty();
         return true;
     }
@@ -1055,6 +1077,7 @@ public class TownSavedData extends PersistentState {
         if (getBuildingFootprint(id).equals(normalized)) return false;
         if (normalized.isEmpty()) buildingFootprints.remove(id);
         else buildingFootprints.put(id, normalized);
+        invalidateFarmCache();
         return true;
     }
 
@@ -1062,6 +1085,7 @@ public class TownSavedData extends PersistentState {
         RegisteredTownBuilding removed = registeredBuildings.remove(pos.asLong());
         if (removed == null) return false;
         buildingFootprints.remove(removed.id());
+        if ("farm".equals(removed.type())) invalidateFarmCache();
         furnitureScores.remove(removed.id());
         furnitureRevisions.remove(removed.id());
         purchasedBuildingTiers.remove(removed.id());

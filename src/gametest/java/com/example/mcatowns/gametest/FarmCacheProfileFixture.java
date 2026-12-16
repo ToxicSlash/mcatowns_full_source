@@ -75,6 +75,31 @@ final class FarmCacheProfileFixture {
             var sample=samples.get(0);
             var data=sample.data();
             var farm=data.getBuildingAt(sample.soil());
+            // Non-scope mutations must not rebuild farm areas.
+            var cached=FarmWeedMaintenanceService.staffedFarmsForChunk(world,new ChunkPos(sample.soil())).stream()
+                    .filter(a->a.containsSoil(sample.soil())).findFirst().orElseThrow();
+            require(data.replaceBuilding(farm.withOutput(51)),"Output-only update");
+            FarmWeedMaintenanceService.refreshTown(world,sample.context(),data);
+            require(FarmWeedMaintenanceService.staffedFarmsForChunk(world,new ChunkPos(sample.soil())).stream()
+                    .anyMatch(a->a==cached),"Output-only refresh rebuilt farm cache");
+
+            // A duplicate worker in a second town must keep last-refresh precedence,
+            // including a refresh whose farm data did not change.
+            var other=samples.get(1);
+            var otherFarm=other.data().getBuildingAt(other.soil());
+            require(other.data().addResident(sample.worker()),"Duplicate worker setup");
+            require(other.data().replaceBuilding(otherFarm.withWorkers(List.of(sample.worker()),BuildingStatus.ACTIVE)),
+                    "Duplicate worker assignment");
+            FarmWeedMaintenanceService.refreshTown(world,other.context(),other.data());
+            require(!FarmWeedMaintenanceService.canWorkerWeed(world,sample.worker(),sample.soil())
+                    &&FarmWeedMaintenanceService.canWorkerWeed(world,sample.worker(),other.soil()),"Duplicate scope precedence");
+            FarmWeedMaintenanceService.refreshTown(world,sample.context(),data);
+            require(FarmWeedMaintenanceService.canWorkerWeed(world,sample.worker(),sample.soil())
+                    &&!FarmWeedMaintenanceService.canWorkerWeed(world,sample.worker(),other.soil()),"Unchanged refresh lost precedence");
+            require(other.data().replaceBuilding(otherFarm),"Restore duplicate assignment");
+            other.data().removeResident(sample.worker());
+            FarmWeedMaintenanceService.refreshTown(world,other.context(),other.data());
+
             // Physical scope includes UNDERSTAFFED; offline maintenance requires ACTIVE.
             require(data.replaceBuilding(farm.withStatus(BuildingStatus.UNDERSTAFFED)),"Understaffed change");
             FarmWeedMaintenanceService.refreshTown(world,sample.context(),data);
@@ -88,6 +113,15 @@ final class FarmCacheProfileFixture {
             FarmWeedMaintenanceService.refreshTown(world,sample.context(),data);
             require(!hit(world,sample.soil())&&hit(world,sample.soil().east())
                     &&!FarmWeedMaintenanceService.canWorkerWeed(world,sample.worker(),sample.soil()),"Changed footprint");
+            // Remove resident and then re-admit an orphaned worker in existing farm metadata.
+            data.removeResident(sample.worker());
+            require(data.replaceBuilding(farm),"Restore orphan worker metadata");
+            FarmWeedMaintenanceService.refreshTown(world,sample.context(),data);
+            require(FarmWeedMaintenanceService.canWorkerWeed(world,sample.worker(),sample.soil()),"Removed resident scope persisted");
+            require(data.addResident(sample.worker()),"Re-add worker");
+            FarmWeedMaintenanceService.refreshTown(world,sample.context(),data);
+            require(!FarmWeedMaintenanceService.canWorkerWeed(world,sample.worker(),sample.soil())
+                    &&FarmWeedMaintenanceService.canWorkerWeed(world,sample.worker(),sample.soil().east()),"Resident re-admission did not refresh scope");
             // New saved-data instance for the same town ID must replace cached state.
             var reopened=TownSavedData.fromNbt(data.snapshotNbt());
             require(reopened.unregisterBuilding(sample.soil()),"Reopened removal");

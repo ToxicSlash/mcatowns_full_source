@@ -1,9 +1,9 @@
 # MCA Towns · dev · Stage 4 optimisation
 
-**Stage.** Measure busy-Hamlet costs and qualify the stable Camp-to-Hamlet and native specialist release.
+**Stage.** Measure busy-Hamlet costs and qualify stable Camp-to-Hamlet plus basic specialists.
 
-**Accepted.** [5a2224c hosted](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49724901315) and [DevHub](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49724901319) passed including real invite/register, paid repair, trade guard and restart. Stage 3 accepted.
+**Accepted.** Stage 3 [DevHub](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49724901319) passed. Farm baseline [60b2419](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49738842476) passed scope, cleanup, native UA and Cozy; unchanged refresh 17.7 µs/call, lookup 0.5 µs/call.
 
-**Next and done when.** Fixed-workload farm cache baseline staged in connected probe: three warmed trials, unchanged/changed refresh and chunk lookup costs, scope/cleanup witnesses. Inspect results; compare matched reserved-host trials before selecting cache/index optimisation. This is cache-only timing, not full busy-Hamlet MSPT. Preserve native UA/Cozy ownership, loaded-only behavior and save state. Disposable pack after shared gate.
+**Next and done when.** Revision/identity farm-cache reuse staged, including duplicate worker precedence and invalidation checks. Require hosted/connected pass and compare three same-workload trials; defer chunk index at current load. Measure actual busy-Hamlet tick/UI before further optimisation and qualify disposable pack after shared gate.
 
-**Scope.** No live pack changes or duplicate manual jobs. [Goals](README.md) · [Milestones and evidence](docs/IMPLEMENTATION_PLAN.md#delivery-milestones-and-feature-history)
+**Scope.** No live pack changes or duplicate jobs. [Goals](README.md) · [Milestones and evidence](docs/IMPLEMENTATION_PLAN.md#delivery-milestones-and-feature-history)
