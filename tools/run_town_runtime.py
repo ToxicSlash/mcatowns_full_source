@@ -81,7 +81,7 @@ def connected_probe(root, mods, binary, project):
     server_log = OUT / "connected-server.log"
     client_log = OUT / "connected-client.log"
     with server_log.open("w", encoding="utf-8") as output:
-        server = subprocess.Popen(["java", "-Xmx3G", "-Dtown.test.profile=true", "-Dtown.test.specialistLifecycle=true",
+        server = subprocess.Popen(["java", "-Xmx3G", "-Dtown.test.profile=true",
                                    "-Dtown.test.pairedCozy=" + str(paired).lower(), "-Dtown.test.connected=" + str(shared),
                                    "-jar", str(launcher), "nogui"], cwd=server_dir,
                                   stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT)
@@ -185,7 +185,9 @@ def connected_probe(root, mods, binary, project):
     # No second client or recreated candidate; retain the first launch evidence.
     for marker in ("TOWN_SPECIALIST_TRAVEL_49_50_OK", "TOWN_SPECIALIST_REGISTER_AND_TRADE_OK",
                    "TOWN_SPECIALIST_SOURCE_UNLOADED_OK", "TOWN_SPECIALIST_UNLOADED_TRAVEL_OK",
-                   "TOWN_SPECIALIST_SHARED_OWNER_CLAIM_OK", "TOWN_SPECIALIST_SHARED_VISITOR_DENIED_OK"):
+                   "TOWN_SPECIALIST_SHARED_OWNER_CLAIM_OK", "TOWN_SPECIALIST_SHARED_VISITOR_DENIED_OK",
+                   "TOWN_SPECIALIST_LIVE_CATALOGUE_OK count=9", "TOWN_SPECIALIST_INVITE_UI_OK",
+                   "TOWN_SPECIALIST_REGISTER_UI_OK", "TOWN_SPECIALIST_EMPLOYED_SERVICE_OK"):
         if marker not in server_log.read_text(encoding="utf-8", errors="replace"):
             raise RuntimeError("Missing specialist lifecycle witness: " + marker)
     receipt_manifest = shared / "specialist-restart.properties"
@@ -193,7 +195,7 @@ def connected_probe(root, mods, binary, project):
         raise RuntimeError("Native specialist restart manifest missing")
     receipt_log = OUT / "connected-specialist-restart.log"
     try:
-        execute(["java", "-Xmx3G", "-Dtown.test.specialistLifecycle=true", "-Dtown.test.specialistRestart=" + str(receipt_manifest),
+        execute(["java", "-Xmx3G", "-Dtown.test.specialistRestart=" + str(receipt_manifest),
                  "-jar", str(launcher), "nogui"], server_dir, receipt_log, 240)
         if "TOWN_NATIVE_SPECIALIST_WORLD_RESTART_OK roles=3 born=1" not in receipt_log.read_text(encoding="utf-8", errors="replace"):
             raise RuntimeError("Native specialist restart proof absent")

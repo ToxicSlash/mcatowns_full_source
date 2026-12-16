@@ -138,67 +138,97 @@ final class SpecialistClaimRestartFixture {
     /** Run after earned Hamlet and existing service witnesses. Only registered
      * building metadata is seeded for the smith; actual bed, native claimant,
      * relocation and registration use the production server transaction. */
-    static void registerSmith(ServerPlayerEntity player,TownContext town,TownSavedData data,BlockPos base)throws Exception{
-        if(!SpecialistLifecycleActivation.enabled())return;
-        var world=player.getServerWorld();
-        require(world.getEntity(smithId) instanceof VillagerEntity,"Native claimed smith missing");
-        var smith=(VillagerEntity)world.getEntity(smithId);
-        require(!SpecialistTradeGuard.blocked(smith),"Wild smith trade prematurely blocked");
-        var before=new java.util.ArrayList<ItemStack>();
-        var inventory=player.getInventory();
-        for(int i=0;i<inventory.size();i++)before.add(inventory.getStack(i).copy());
-        var pos=player.getPos();
-        float yaw=player.getYaw(),pitch=player.getPitch();
-        var workplace=RegisteredTownBuilding.legacy("blacksmith",base.add(0,8,-8));
-        var supply=RegisteredTownBuilding.legacy("storehouse",base.add(4,8,-8));
-        try{
-            require(data.getTownRank()==TownRank.HAMLET&&MCAIntegration.supportsRecruitment(smith),"Smith fixture prerequisites");
-            player.teleport(world,smith.getX()+1,smith.getY(),smith.getZ(),yaw,pitch);
-            require(SpecialistInvitationService.invite(player,smith),"Native smith invitation failed");
+    static final class SmithRegistration {
+        private final ServerPlayerEntity player;
+        private final ServerWorld world;
+        private final TownSavedData data;
+        private final VillagerEntity smith;
+        private final RegisteredTownBuilding workplace,supply;
+        private final java.util.ArrayList<ItemStack> before=new java.util.ArrayList<>();
+        private final net.minecraft.util.math.Vec3d pos;
+        private final float yaw,pitch;
+        private final int fee,selected;
+        private final net.minecraft.item.Item coin;
+        SmithRegistration(ServerPlayerEntity player,TownSavedData data,BlockPos base){
+            this.player=player;this.world=player.getServerWorld();this.data=data;
+            require(world.getEntity(smithId) instanceof VillagerEntity,"Native claimed smith missing");
+            smith=(VillagerEntity)world.getEntity(smithId);
+            pos=player.getPos();yaw=player.getYaw();pitch=player.getPitch();
+            var inventory=player.getInventory();
+            selected=inventory.selectedSlot;
+            for(int i=0;i<inventory.size();i++)before.add(inventory.getStack(i).copy());
+            workplace=RegisteredTownBuilding.legacy("blacksmith",base.add(0,8,-8));
+            supply=RegisteredTownBuilding.legacy("storehouse",base.add(4,8,-8));
+            fee=com.example.mcatowns.config.MCATownsConfig.get().specialistRecruitmentCost;
+            coin=TownMoney.feeCoin();
+        }
+        void start()throws Exception{
+            require(SpecialistLifecycleActivation.enabled()&&!SpecialistTradeGuard.blocked(smith)
+                    &&data.getTownRank()==TownRank.HAMLET&&MCAIntegration.supportsRecruitment(smith),"Smith prerequisites");
+            // Safe stand at parked giver, preserve actual player inventory.
+            var stand=smith.getBlockPos().south(2);
+            world.setBlockState(stand.down(),net.minecraft.block.Blocks.STONE.getDefaultState());
+            player.teleport(world,stand.getX()+.5,stand.getY(),stand.getZ()+.5,yaw,pitch);
+            require(SpecialistInvitationService.canInvite(player,smith),"Claimed smith cannot invite");
+            Files.writeString(Path.of(System.getProperty("town.test.connected"),"specialist-npc"),smithId.toString());
+            VillagerRecruitmentService.open(player,smith);
+        }
+        void afterInvite(){
             var entry=SpecialistInvitations.get(world).find(smithId);
-            require(SpecialistRegistrationService.register(player,smithId)!=SpecialistRegistrationService.Result.REGISTERED,
-                    "Pre-arrival registration accepted");
+            require(entry!=null&&entry.owner().equals(player.getUuid())&&entry.phase()==SpecialistInvitations.Phase.INVITED,
+                    "Real invitation button did not create owner-bound pending state");
+            for(int i=0;i<before.size();i++)require(ItemStack.areEqual(before.get(i),player.getInventory().getStack(i)),
+                    "Invitation charged inventory");
+            require(!data.getResidents().contains(smithId),"Invitation employed smith");
+            System.out.println("TOWN_SPECIALIST_INVITE_UI_OK");
+            // Player is at a safe nearby stand; move past the accepted threshold.
             player.teleport(world,entry.departure().x+50,entry.departure().y,entry.departure().z,yaw,pitch);
             require(SpecialistRelocationService.advance(player,smithId)==SpecialistRelocationService.Result.ARRIVED,"Smith relocation failed");
             player.teleport(world,smith.getX()+1,smith.getY(),smith.getZ(),yaw,pitch);
-            require(SpecialistRegistrationService.check(player,smith)==SpecialistRegistrationService.Result.WORKPLACE,
-                    "Missing workplace did not block smith");
             require(data.registerBuilding(workplace)&&data.registerBuilding(supply),"Smith fixture building registration");
             TownBuildingService.refreshDerivedValues(data);
-            inventory.clear();
-            int fee=com.example.mcatowns.config.MCATownsConfig.get().specialistRecruitmentCost;
-            var coin=TownMoney.feeCoin();
-            inventory.setStack(0,new ItemStack(coin,Math.max(0,fee-1)));
-            if(fee>0)require(SpecialistRegistrationService.register(player,smithId)==SpecialistRegistrationService.Result.PAYMENT,
-                    "Short fee accepted or bed unavailable");
-            inventory.setStack(0,new ItemStack(coin,fee));
-            var result=SpecialistRegistrationService.register(player,smithId);
-            require(result==SpecialistRegistrationService.Result.REGISTERED,"Native registration failed: "+result);
-            var home=data.getSpecialistHome(smithId);
-            require(home!=null&&"blacksmith".equals(data.getSpecialists().get(smithId))
-                    &&data.getResidents().contains(smithId)&&InventoryHelper.count(inventory,coin)==0
-                    &&MCAIntegration.ownsNativeHome(world,smith,home.bed())
-                    &&TownWorkforceSystem.assignedBuilding(data,smithId).id().equals(workplace.id())
-                    &&SpecialistInvitations.get(world).find(smithId).phase()==SpecialistInvitations.Phase.COMMITTED,
-                    "Native registration did not commit exact home/workplace/fee");
-            player.teleport(world,smith.getX()+1,smith.getY(),smith.getZ(),yaw,pitch);
-            inventory.setStack(0,new ItemStack(coin,fee));
-            require(SpecialistRegistrationService.register(player,smithId)!=SpecialistRegistrationService.Result.REGISTERED
-                    &&InventoryHelper.count(inventory,coin)==fee,"Registration replay charged");
-            require(SpecialistTradeGuard.blocked(smith),"Employed smith not trade-blocked");
-            smith.setCustomer(player);
-            require(smith.getCustomer()!=player,"Native customer assignment bypassed guard");
-            var dialogue=Class.forName("net.mebahelrpgrquest.network.QuestDialogueNetworking");
-            var action=dialogue.getDeclaredMethod("handleDialogueAction",ServerPlayerEntity.class,UUID.class,Identifier.class,int.class);
-            action.setAccessible(true);
-            int trade=dialogue.getField("ACTION_TRADE").getInt(null);
-            action.invoke(null,player,smithId,new Identifier(SpecialistCandidate.get(smith).choice().questId()),trade);
-            require(smith.getCustomer()!=player&&!(player.currentScreenHandler instanceof net.minecraft.screen.MerchantScreenHandler),
-                    "Stale provider Trade opened merchant");
-            System.out.println("TOWN_SPECIALIST_REGISTER_AND_TRADE_OK");
-        }finally{
-            for(int i=0;i<before.size();i++)inventory.setStack(i,before.get(i));
-            player.teleport(world,pos.x,pos.y,pos.z,yaw,pitch);
+            player.getInventory().clear();
+            player.getInventory().setStack(0,new ItemStack(coin,fee));
+            VillagerRecruitmentService.open(player,smith);
+        }
+        void afterRegistration()throws Exception{
+            var inventory=player.getInventory();
+            try{
+                var home=data.getSpecialistHome(smithId);
+                require(home!=null&&"blacksmith".equals(data.getSpecialists().get(smithId))
+                        &&data.getResidents().contains(smithId)&&InventoryHelper.count(inventory,coin)==0
+                        &&MCAIntegration.ownsNativeHome(world,smith,home.bed())
+                        &&TownWorkforceSystem.assignedBuilding(data,smithId).id().equals(workplace.id())
+                        &&SpecialistInvitations.get(world).find(smithId).phase()==SpecialistInvitations.Phase.COMMITTED,
+                        "Registration button did not commit exact native home/workplace/fee");
+                System.out.println("TOWN_SPECIALIST_REGISTER_UI_OK");
+                player.teleport(world,smith.getX()+1,smith.getY(),smith.getZ(),yaw,pitch);
+                var sword=new ItemStack(net.minecraft.item.Items.IRON_SWORD);
+                sword.setDamage(100);
+                inventory.selectedSlot=0;
+                inventory.setStack(0,sword);
+                var quote=BlacksmithRepairService.quote(player,data,smithId);
+                require(quote.eligible()&&quote.cost()>0,"Newly employed smith lacks repair service");
+                inventory.setStack(1,new ItemStack(coin,quote.cost()));
+                BlacksmithRepairService.repair(player,smithId,quote.itemId(),quote.damage(),quote.cost());
+                require(sword.getDamage()==0&&InventoryHelper.count(inventory,coin)==0,"Newly employed smith service failed");
+                System.out.println("TOWN_SPECIALIST_EMPLOYED_SERVICE_OK");
+                require(SpecialistTradeGuard.blocked(smith),"Employed smith not trade-blocked");
+                smith.setCustomer(player);
+                require(smith.getCustomer()!=player,"Native customer assignment bypassed guard");
+                var dialogue=Class.forName("net.mebahelrpgrquest.network.QuestDialogueNetworking");
+                var action=dialogue.getDeclaredMethod("handleDialogueAction",ServerPlayerEntity.class,UUID.class,Identifier.class,int.class);
+                action.setAccessible(true);
+                action.invoke(null,player,smithId,new Identifier(SpecialistCandidate.get(smith).choice().questId()),
+                        dialogue.getField("ACTION_TRADE").getInt(null));
+                require(smith.getCustomer()!=player&&!(player.currentScreenHandler instanceof net.minecraft.screen.MerchantScreenHandler),
+                        "Stale provider Trade opened merchant");
+                System.out.println("TOWN_SPECIALIST_REGISTER_AND_TRADE_OK");
+            }finally{
+                for(int i=0;i<before.size();i++)inventory.setStack(i,before.get(i));
+                inventory.selectedSlot=selected;
+                player.teleport(world,pos.x,pos.y,pos.z,yaw,pitch);
+            }
         }
     }
 

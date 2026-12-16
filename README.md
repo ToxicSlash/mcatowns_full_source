@@ -93,11 +93,10 @@ Buildings and research:
 Residents and specialists:
 - Sneak-interact with an MCA villager to open Invite to Town services. Normal MCA interaction remains unchanged.
 - Normal recruitment uses MCA friendship hearts and requires capacity and currency.
-- 3% of naturally unemployed villagers become specialist candidates by default (configurable).
-- Specialist types: Architect, Blacksmith, Jeweler, Scholar. Duplicate types are rejected per town.
-- Specialists remain ordinary MCA villagers; role and assignment metadata are stored separately.
-- The installed RPG Quest framework supplies the data-driven Introductions quest. Without that optional mod, the quest gate is skipped safely.
-- Specialist recruitment requires Introductions, the matching workplace, capacity, a specialist slot, and currency.
+- Configurable 3% one-time roll for original adult vanilla villagers spawned outside villages and converted by MCA; village-origin, born, juvenile and unknown sources excluded.
+- Release specialists: Architect, Blacksmith and Scholar; existing Jeweler records preserved, new Jeweler content deferred. Duplicate roles rejected per town.
+- Pinned Mebahel RPG Quest 2.0.5 loads nine introductions through the built-in resource pack. Missing/unsupported provider or incomplete catalogue prevents new specialist selection rather than bypassing the quest.
+- Actual claimant invites for free; after travelling 50 blocks the same NPC arrives, with 72,000 elapsed ticks to register. Employment requires suitable registered bed, matching workplace, capacity, slot and configured currency. Native trading blocked while invited/employed. Activation staged on dev; normal player path verification pending.
 - An employed Architect provides persistent building research.
 
 Requests and bounties:

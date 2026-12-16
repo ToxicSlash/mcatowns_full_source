@@ -18,6 +18,14 @@ import java.util.UUID;
 public final class QuestIntegration {
     private QuestIntegration() {}
     private static boolean warned;
+    public static void registerCatalogue(){
+        if(!SpecialistQuestPool.supported())return;
+        var container=net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer(MCATowns.MOD_ID).orElseThrow();
+        if(!net.fabricmc.fabric.api.resource.ResourceManagerHelper.registerBuiltinResourcePack(
+                new Identifier(MCATowns.MOD_ID,"specialist_introductions"),container,
+                net.fabricmc.fabric.api.resource.ResourcePackActivationType.ALWAYS_ENABLED))
+            MCATowns.LOGGER.warn("Specialist introductions resource pack unavailable; native assignment remains fail-closed");
+    }
     private record Provider(Object manager,Method hasQuest,Method getQuestId,Method hasRumor,
                             Method rollDone,Method setId,Method setClaimed,Method setRollDone){}
     private static final class Binding {
@@ -38,8 +46,7 @@ public final class QuestIntegration {
         if(!warned){warned=true;MCATowns.LOGGER.warn("Specialist introductions unavailable: native quest contract mismatch",ex);}
     }
     /** Called before the native first roll; no dependency on ENTITY_LOAD listener order.
-     * The inactive bundled pack is not registered by production yet. A missing
-     * definition must not replace an ordinary native offer or mark a roll.
+     * A missing or incomplete catalogue must not replace an ordinary native offer or mark a roll.
      */
     public static void beforeNativeAssignment(Entity entity,ServerWorld world){
         if(!(entity instanceof VillagerEntity villager)||villager.isBaby()

@@ -60,6 +60,8 @@ public final class TownConnectedServerProbe implements ModInitializer {
     private ProgressionFixture progression;
     private final QuestContractFixture questContract = new QuestContractFixture();
     private SpecialistClaimRestartFixture.UnloadedTravel specialistTravel;
+    private SpecialistClaimRestartFixture.SmithRegistration specialistSmith;
+    private java.util.concurrent.CompletableFuture<Void> specialistReload;
 
     @Override public void onInitialize() {
         String path = System.getProperty("town.test.connected");
@@ -114,9 +116,14 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     player.getInventory().setStack(2, new ItemStack(feeCoin, 16));
                     player.teleport(world, BASE.getX() + .5, BASE.getY(), BASE.getZ() + .5, 0, 0);
                     require(registry.getOwnedTown(player.getUuid()).isEmpty(), "Expected fresh owner");
-                    questContract.start(world, BASE.add(6,0,2));
-                    // Finish the disposable native quest witness before client town
-                    // actions begin; native dialogues must not interrupt Blueprint UI.
+                    specialistReload=server.reloadResources(server.getDataPackManager().getEnabledNames());
+                    phase="specialist_resource_reload";
+                    return;
+                }
+                if(phase.equals("specialist_resource_reload")){
+                    if(!specialistReload.isDone())return;
+                    specialistReload.join();
+                    questContract.start(world,BASE.add(6,0,2));
                     phase="native_specialists";
                     return;
                 }
@@ -284,9 +291,15 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     ScholarFixture.verify(player,data,BASE.add(0,8,-8),feeCoin);
                     TownLootFixture.verify(player,BASE.add(0,8,-8));
                     questContract.requireComplete();
-                    SpecialistClaimRestartFixture.registerSmith(player,town,data,BASE);
-                    // The smith remains employed for the real restart. Retain
-                    // the exact current building identity set for visitor denial.
+                    specialistSmith=new SpecialistClaimRestartFixture.SmithRegistration(player,data,BASE);
+                    specialistSmith.start();
+                    advance("specialist_invite_ui");
+                }else if(phase.equals("specialist_invite_ui")){
+                    specialistSmith.afterInvite();
+                    advance("specialist_register_ui");
+                }else if(phase.equals("specialist_register_ui")){
+                    specialistSmith.afterRegistration();
+                    specialistSmith=null;
                     foundedBuildings=data.getRegisteredBuildings().stream().map(RegisteredTownBuilding::id)
                             .collect(java.util.stream.Collectors.toSet());
                     Files.write(shared.resolve("visitor-expected-buildings"),foundedBuildings.stream()

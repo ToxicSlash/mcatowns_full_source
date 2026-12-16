@@ -27,8 +27,7 @@ import java.lang.reflect.Method;
 import java.util.*;
 
 /** Disposable server-side witness for the pinned native assignment and claim paths.
- * No direct invocation of Towns' hooks, no fabricated quest progress, no production pack activation.
- * The test-only registry snapshot is restored before ordinary town gameplay continues.
+ * Uses the live resource-loaded catalogue; no injected definitions or fabricated quest progress.
  */
 final class NativeSpecialistClaimFixture {
     private static final String PREFIX="mcatowns_ci_native_specialist_";
@@ -36,8 +35,7 @@ final class NativeSpecialistClaimFixture {
     private final ServerWorld world;
     private final BlockPos pos;
     private final List<Source> sources=new ArrayList<>();
-    private Object manager,oldRegistry;
-    private Field registryField;
+    private Object manager;
     private Method lookup,action,interact;
     private int acceptAction,claimAction;
     private int oldChance,ticks;
@@ -50,23 +48,12 @@ final class NativeSpecialistClaimFixture {
         try{
             var managerType=Class.forName("net.mebahelrpgrquest.quest.QuestManager");
             manager=managerType.getField("INSTANCE").get(null);
-            registryField=managerType.getDeclaredField("registry");
-            registryField.setAccessible(true);
-            oldRegistry=registryField.get(manager);
-            var definition=Class.forName("net.mebahelrpgrquest.quest.QuestDefinition");
-            var parser=managerType.getMethod("parseQuestForValidation",Identifier.class,com.google.gson.JsonObject.class);
-            var insert=managerType.getMethod("putSyncedQuest",definition);
             lookup=managerType.getMethod("getQuest",Identifier.class);
             for(var choice:SpecialistIntroductionCatalog.choices()){
                 var id=new Identifier(choice.questId());
-                require(lookup.invoke(manager,id)==null,"Expected inactive live catalogue "+id);
-                try(var input=SpecialistIntroductionCatalog.class.getClassLoader().getResourceAsStream(SpecialistIntroductionCatalog.RESOURCE_ROOT+id.getPath()+".json")){
-                    require(input!=null,"Missing definition "+id);
-                    var json=com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(input,java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
-                    insert.invoke(manager,parser.invoke(manager,id,json));
-                    require(lookup.invoke(manager,id)!=null,"Native definition not installed for fixture "+id);
-                }
+                require(lookup.invoke(manager,id)!=null,"Native resource reload did not load "+id);
             }
+            System.out.println("TOWN_SPECIALIST_LIVE_CATALOGUE_OK count="+SpecialistIntroductionCatalog.choices().size());
             var dialogue=Class.forName("net.mebahelrpgrquest.network.QuestDialogueNetworking");
             action=dialogue.getDeclaredMethod("handleDialogueAction",ServerPlayerEntity.class,UUID.class,Identifier.class,int.class);
             action.setAccessible(true);
@@ -383,8 +370,7 @@ final class NativeSpecialistClaimFixture {
 
     private void restore(){
         MCATownsConfig.get().specialistChancePercent=oldChance;
-        if(registryField!=null&&oldRegistry!=null)try{registryField.set(manager,oldRegistry);}
-        catch(ReflectiveOperationException e){throw new IllegalStateException("Cannot restore disposable quest registry",e);}
+
     }
     private static void require(boolean value,String message){if(!value)throw new IllegalStateException(message);}
 }

@@ -79,6 +79,28 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                         case "recruit_blocked", "recruit_buy", "recruit_repeat" ->
                                 ModNetworking.sendRecruitVillager(java.util.UUID.fromString(Files.readString(shared.resolve("recruit-npc"))));
                         case "progression_recruit", "specialist_unloaded_travel" -> { /* Server-driven observation. */ }
+                        case "specialist_invite_ui", "specialist_register_ui" -> {
+                            if(!(client.currentScreen instanceof com.example.mcatowns.screen.VillagerTownScreen screen))return;
+                            var field=com.example.mcatowns.screen.VillagerTownScreen.class.getDeclaredField("view");
+                            field.setAccessible(true);
+                            var view=(com.example.mcatowns.network.VillagerTownView)field.get(screen);
+                            boolean register=phase.equals("specialist_register_ui");
+                            if(!view.villagerId().equals(java.util.UUID.fromString(Files.readString(shared.resolve("specialist-npc"))))
+                                    ||!view.recruitmentPhase().equals(register?"ARRIVED":"OFFER"))return;
+                            if(!view.canInvite()||!view.introductionsComplete()||view.employed())
+                                throw new IllegalStateException("Specialist view denied valid player action: "+view);
+                            String label=register?"Register specialist":"Invite specialist";
+                            boolean clicked=false;
+                            for(var child:screen.children()){
+                                if(child instanceof net.minecraft.client.gui.widget.ButtonWidget button&&button.active
+                                        &&button.getMessage().getString().equals(label)){
+                                    clicked=screen.mouseClicked(button.getX()+button.getWidth()/2.0,button.getY()+button.getHeight()/2.0,0);
+                                    break;
+                                }
+                            }
+                            if(!clicked)throw new IllegalStateException("Specialist button unavailable: "+label);
+                            System.out.println("TOWN_SPECIALIST_CLIENT_CLICK "+label);
+                        }
                         case "research_remote", "research_blocked", "research_cost", "research_buy" ->
                                 ModNetworking.sendResearch(java.util.UUID.fromString(Files.readString(shared.resolve("research-npc"))), "park");
                         case "research_repeat" -> {

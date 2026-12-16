@@ -24,6 +24,7 @@ public class MCATowns implements ModInitializer {
     @Override
     public void onInitialize() {
         MCATownsConfig.load();
+        com.example.mcatowns.integration.QuestIntegration.registerCatalogue();
         ModItems.register();
         ModBlocks.register();
         ModBlockEntities.register();

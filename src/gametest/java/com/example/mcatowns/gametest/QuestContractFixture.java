@@ -70,9 +70,9 @@ final class QuestContractFixture {
         if(load==null)throw new IllegalStateException("No ENTITY_LOAD observation for converted villager");
         var origin=SpecialistOrigin.get(converted);
         if(origin==null||origin.origin()!=SpecialistIntroductionCatalog.Origin.WILD||!source.equals(origin.sourceId())||!load.contains("sourceId="+source))throw new IllegalStateException("Origin not transferred before ENTITY_LOAD: "+load+" now="+origin);
-        // Catalogue is still inactive in production. Exercise persisted negative
-        // and positive decisions on disposable copies, not native quest claims.
-        if(SpecialistCandidate.get(converted)!=null)throw new IllegalStateException("Inactive pack created a candidate");
+        // Live catalogue with zero chance must never select a positive candidate.
+        var observed=SpecialistCandidate.get(converted);
+        if(observed!=null&&observed.choice()!=null)throw new IllegalStateException("Zero chance created a specialist");
         var negative=SpecialistCandidate.chooseOnce(converted,0);
         if(negative==null||negative.choice()!=null||SpecialistCandidate.chooseOnce(converted,100)!=negative)
             throw new IllegalStateException("Negative roll changed after config change");
@@ -113,8 +113,8 @@ final class QuestContractFixture {
                     if(stream==null)throw new IllegalStateException("Missing quest "+id);
                     var json=com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
                     var definition=parser.invoke(manager,id,json);
-                    if(definition==null||!id.equals(definition.getClass().getMethod("id").invoke(definition))||lookup.invoke(manager,id)!=null)
-                        throw new IllegalStateException("Quest parser or inactive definition mismatch "+id);
+                    if(definition==null||!id.equals(definition.getClass().getMethod("id").invoke(definition))||lookup.invoke(manager,id)==null)
+                        throw new IllegalStateException("Quest parser or live definition mismatch "+id);
                     var objectives=(java.util.List<?>)definition.getClass().getMethod("allObjectives").invoke(definition);
                     var expected=json.getAsJsonArray("goals");
                     if(objectives.size()!=expected.size())throw new IllegalStateException("Dropped/extra goal "+id);

@@ -1,9 +1,9 @@
 package com.example.mcatowns.town;
 
-/** Isolated acceptance only. Production remains inactive until a verified
- * complete lifecycle and native provider integration are ready. */
+/** The basic specialist lifecycle is available by default. Native quest
+ * assignment independently requires the supported provider and full catalogue.
+ * Existing saved invitations remain managed even if the provider is removed. */
 public final class SpecialistLifecycleActivation {
     private SpecialistLifecycleActivation(){}
-    private static final boolean ENABLED=Boolean.getBoolean("town.test.specialistLifecycle");
-    public static boolean enabled(){return ENABLED;}
+    public static boolean enabled(){return true;}
 }
