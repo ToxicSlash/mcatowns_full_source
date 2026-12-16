@@ -91,10 +91,10 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                                 throw new IllegalStateException("Specialist view denied valid player action: "+view);
                             String label=register?"Register specialist":"Invite specialist";
                             boolean clicked=false;
-                            for(var child:screen.children()){
+                            for(var child:((net.minecraft.client.gui.screen.Screen)screen).children()){
                                 if(child instanceof net.minecraft.client.gui.widget.ButtonWidget button&&button.active
                                         &&button.getMessage().getString().equals(label)){
-                                    clicked=screen.mouseClicked(button.getX()+button.getWidth()/2.0,button.getY()+button.getHeight()/2.0,0);
+                                    clicked=((net.minecraft.client.gui.Element)screen).mouseClicked(button.getX()+button.getWidth()/2.0,button.getY()+button.getHeight()/2.0,0);
                                     break;
                                 }
                             }
