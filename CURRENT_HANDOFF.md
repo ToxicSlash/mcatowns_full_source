@@ -2,8 +2,8 @@
 
 **Stage.** Ship Camp-to-Hamlet gameplay and basic native specialist employment; defer presentation and higher ranks.
 
-**Accepted.** [8cf097c](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49653245518) confirms lifecycle, shared ownership, restart and unloaded expiry; [00f5ea4](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49681706972) loaded all nine built-in quests through native resources. Hosted/background passed.
+**Accepted.** [8cf097c](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49653245518) confirms lifecycle, shared ownership, restart and unloaded expiry. [5666e37 visual](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49691398661) confirms nine live quests and real invite/register clicks, exact home/workplace/fee.
 
-**Next and done when.** [5666e37 integration](https://github.com/ToxicSlash/mcatowns_full_source/actions/runs/49691398661) active; require invite/register clicks and employed smith repair. Stage 4 source audit recorded: measure farm snapshot rebuilds and UA chunk queries first; compare matched busy-Hamlet runs before optimising. Qualify disposable pack after shared gate.
+**Next and done when.** Corrected repair fixture: registration spent all currency; now assert unfunded quote, fund exact price, then require eligible quote and paid repair. Await required integration CI; no production eligibility change. Next measure farm snapshot rebuilds and UA queries on matched busy-Hamlet workload; qualify disposable pack after shared gate.
 
 **Scope.** No live pack changes or duplicate manual jobs. [Goals](README.md) · [Milestones and evidence](docs/IMPLEMENTATION_PLAN.md#delivery-milestones-and-feature-history)

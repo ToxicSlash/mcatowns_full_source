@@ -207,9 +207,17 @@ final class SpecialistClaimRestartFixture {
                 sword.setDamage(100);
                 inventory.selectedSlot=0;
                 inventory.setStack(0,sword);
+                // Registration spent the entire recruitment fee. A valid repair price
+                // can be quoted before payment, but eligibility includes available funds.
+                var unfunded=BlacksmithRepairService.quote(player,data,smithId);
+                require(unfunded.cost()>0&&!unfunded.eligible(),
+                        "Expected priced but unfunded repair after registration: "+unfunded);
+                inventory.setStack(1,new ItemStack(coin,unfunded.cost()));
                 var quote=BlacksmithRepairService.quote(player,data,smithId);
-                require(quote.eligible()&&quote.cost()>0,"Newly employed smith lacks repair service");
-                inventory.setStack(1,new ItemStack(coin,quote.cost()));
+                require(quote.eligible()&&quote.cost()==unfunded.cost()
+                        &&quote.damage()==100&&quote.itemId().equals(unfunded.itemId()),
+                        "Funded employed smith repair unavailable: "+quote
+                                +" workplace="+TownWorkforceSystem.assignedBuilding(data,smithId));
                 BlacksmithRepairService.repair(player,smithId,quote.itemId(),quote.damage(),quote.cost());
                 require(sword.getDamage()==0&&InventoryHelper.count(inventory,coin)==0,"Newly employed smith service failed");
                 System.out.println("TOWN_SPECIALIST_EMPLOYED_SERVICE_OK");
