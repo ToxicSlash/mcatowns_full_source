@@ -158,6 +158,13 @@ def connected_probe(root, mods, binary, project):
                 raise RuntimeError("Missing native Cozy historical growth odds proof")
             if "TOWN_BLUEPRINT_PACKET compact=true" not in server_text:
                 raise RuntimeError("Compact blueprint channel not negotiated in live client")
+            if "TOWN_BUSY_HAMLET_CLIENT_OK" not in client_log.read_text(encoding="utf-8", errors="replace"):
+                raise RuntimeError("Full Hamlet Blueprint response missing")
+            if "TOWN_BUSY_HAMLET_BEGIN" not in server_text or "TOWN_BUSY_HAMLET_END" not in server_text or "TOWN_BUSY_HAMLET_CLEANUP_OK" not in server_text:
+                raise RuntimeError("Busy Hamlet fixture lifecycle missing")
+            busy = server_text.split("TOWN_BUSY_HAMLET_BEGIN", 1)[1].split("TOWN_BUSY_HAMLET_END", 1)[0]
+            if busy.count("TOWN_TICK_PROFILE towns=") < 4 or "TOWN_BLUEPRINT_PACKET compact=true" not in busy:
+                raise RuntimeError("Busy Hamlet live cycle or compact packet evidence missing")
             if "TOWN_TICK_PROFILE towns=" not in server_text:
                 raise RuntimeError("Live town cycle profiler evidence missing")
             if "TOWN_CONNECTED_FURNITURE_CLIENT_OK" not in client_log.read_text(encoding="utf-8", errors="replace"):

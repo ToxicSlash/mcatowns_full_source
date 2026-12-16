@@ -61,6 +61,7 @@ public final class TownConnectedServerProbe implements ModInitializer {
     private final QuestContractFixture questContract = new QuestContractFixture();
     private SpecialistClaimRestartFixture.UnloadedTravel specialistTravel;
     private SpecialistClaimRestartFixture.SmithRegistration specialistSmith;
+    private BusyHamletProfileFixture busyHamlet;
     private java.util.concurrent.CompletableFuture<Void> specialistReload;
 
     @Override public void onInitialize() {
@@ -129,6 +130,15 @@ public final class TownConnectedServerProbe implements ModInitializer {
                 }
                 if (phase.equals("native_specialists")) {
                     if (questContract.isComplete()) advance("deny");
+                    return;
+                }
+                if(phase.equals("busy_hamlet")){
+                    if(busyHamlet.tick(player,shared)){
+                        busyHamlet=null;
+                        specialistTravel=new SpecialistClaimRestartFixture.UnloadedTravel();
+                        specialistTravel.start(player);
+                        advance("specialist_unloaded_travel");
+                    }
                     return;
                 }
                 if(phase.equals("specialist_unloaded_travel")){
@@ -304,9 +314,9 @@ public final class TownConnectedServerProbe implements ModInitializer {
                             .collect(java.util.stream.Collectors.toSet());
                     Files.write(shared.resolve("visitor-expected-buildings"),foundedBuildings.stream()
                             .map(java.util.UUID::toString).sorted().toList());
-                    specialistTravel=new SpecialistClaimRestartFixture.UnloadedTravel();
-                    specialistTravel.start(player);
-                    advance("specialist_unloaded_travel");
+                    busyHamlet=new BusyHamletProfileFixture(player,data,town);
+                    busyHamlet.start(player,shared);
+                    advance("busy_hamlet");
                 }
             } catch (Exception e) {
                 throw new IllegalStateException("Connected Towns probe failed at " + phase, e);

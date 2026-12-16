@@ -58,7 +58,7 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                         case "campfire_register" -> ModNetworking.sendRegisterTownBuilding("campfire");
                         case "residence_inspect", "duplicate_home_inspect" -> ModNetworking.sendInspectTownBuilding("residence");
                         case "residence_register", "duplicate_home_register" -> ModNetworking.sendRegisterTownBuilding("residence");
-                        case "map", "visitor_map" -> ModNetworking.sendOpenTownBlueprint();
+                        case "map", "visitor_map", "busy_hamlet" -> ModNetworking.sendOpenTownBlueprint();
                         case "furniture_screen" -> {
                             McaBlueprintScreenBridge.openNextOn("buildings");
                             ModNetworking.sendOpenTownBlueprint();
@@ -130,8 +130,28 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                     }
                     sent = true;
                     System.out.println("TOWN_CONNECTED_PACKET " + phase);
-                    if (!phase.equals("map") && !phase.equals("visitor_map") && !phase.equals("furniture_screen")) Files.writeString(shared.resolve("ack-" + phase), "sent");
+                    if (!phase.equals("map") && !phase.equals("visitor_map") && !phase.equals("furniture_screen") && !phase.equals("busy_hamlet")) Files.writeString(shared.resolve("ack-" + phase), "sent");
                     return;
+                }
+                if (phase.equals("busy_hamlet") && !Files.exists(shared.resolve("ack-busy_hamlet"))
+                        && client.currentScreen instanceof TownBlueprintScreen) {
+                    var view=McaBlueprintScreenBridge.getView();
+                    if(view==null||view.founding())return;
+                    var expectedBuildings=new java.util.HashSet<>(Files.readAllLines(shared.resolve("busy-buildings")));
+                    var expectedResidents=new java.util.HashSet<>(Files.readAllLines(shared.resolve("busy-residents")));
+                    var buildings=view.registeredBuildings().stream().map(b->b.id().toString())
+                            .collect(java.util.stream.Collectors.toSet());
+                    var residents=view.residents().stream().map(r->r.id().toString())
+                            .collect(java.util.stream.Collectors.toSet());
+                    if(!buildings.equals(expectedBuildings)||!residents.containsAll(expectedResidents)){
+                        if(ticks<120)return;
+                        throw new IllegalStateException("Busy Hamlet view missing buildings/residents: "+buildings.size()+"/"+residents.size());
+                    }
+                    if(!view.canManage()||view.rank()!=com.example.mcatowns.town.TownRank.HAMLET)
+                        throw new IllegalStateException("Busy Hamlet permissions or rank incorrect");
+                    Files.writeString(shared.resolve("ack-busy_hamlet"),"verified");
+                    System.out.println("TOWN_BUSY_HAMLET_CLIENT_OK buildings="+buildings.size()
+                            +" residents="+residents.size()+" response_ticks="+(ticks-20));
                 }
                 if (phase.equals("furniture_screen") && ticks>=45 && ticks%20==5
                         && !Files.exists(shared.resolve("ack-furniture_screen")) && client.currentScreen instanceof TownBlueprintScreen screen) {
