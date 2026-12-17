@@ -91,13 +91,12 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                             // UseEntityCallback, rather than the server fixture opening the UI.
                             if(!specialistEntryStarted){
                                 client.setScreen(null);
-                                client.options.sneakKey.setPressed(sneak);
                                 specialistEntryStarted=true;
                                 return;
                             }
                             if(!specialistInteractionSent){
-                                if(client.interactionManager==null||client.player.isSneaking()!=sneak){
-                                    if(ticks>100)throw new IllegalStateException("Sneak input did not reach player: "+phase);
+                                if(client.interactionManager==null||client.player.input==null){
+                                    if(ticks>100)throw new IllegalStateException("Client interaction unavailable: "+phase);
                                     return;
                                 }
                                 var nearby=client.world.getEntitiesByClass(net.minecraft.entity.passive.VillagerEntity.class,
@@ -106,12 +105,22 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                                     if(ticks>100)throw new IllegalStateException("Actual specialist interaction target not nearby: "+phase);
                                     return;
                                 }
+                                // The unattended framebuffer client can lose physical key state
+                                // on focus changes. Inject the input and entity flag only for the
+                                // synchronous vanilla interaction; the packet carries isSneaking().
+                                boolean previousInput=client.player.input.sneaking;
+                                boolean previousSneak=client.player.isSneaking();
                                 try{
+                                    client.player.input.sneaking=sneak;
+                                    client.player.setSneaking(sneak);
+                                    if(client.player.isSneaking()!=sneak)
+                                        throw new IllegalStateException("Fixture could not set interaction sneak state: "+phase);
                                     var result=client.interactionManager.interactEntity(client.player,nearby.get(0),
                                             net.minecraft.util.Hand.MAIN_HAND);
                                     if(sneak&&!result.isAccepted())throw new IllegalStateException("Sneak interaction not accepted: "+phase);
                                 }finally{
-                                    client.options.sneakKey.setPressed(false);
+                                    client.player.input.sneaking=previousInput;
+                                    client.player.setSneaking(previousSneak);
                                 }
                                 specialistInteractionSent=true;
                                 System.out.println("TOWN_SPECIALIST_ENTITY_INTERACT phase="+phase+" sneak="+sneak);
