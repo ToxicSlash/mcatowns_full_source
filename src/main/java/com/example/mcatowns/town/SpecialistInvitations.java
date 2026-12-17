@@ -64,6 +64,19 @@ public final class SpecialistInvitations extends PersistentState {
 
     public Invitation find(UUID villager){return pending.get(villager);}
 
+    /** A receipt is single-use even if its villager changes dimensions.
+     * Request-time only: query other dimension state by UUID, never load chunks
+     * or traverse invitation histories. Cancellation still releases local work. */
+    static boolean hasRecordInOtherWorld(ServerWorld world,UUID villager,
+                                         java.util.function.Predicate<Invitation> matches){
+        for(var other:world.getServer().getWorlds()){
+            if(other==world)continue;
+            var entry=get(other).find(villager);
+            if(entry!=null&&matches.test(entry))return true;
+        }
+        return false;
+    }
+
     boolean canAdd(UUID villager,String townId){
         if(villager==null||townId==null||townId.isBlank()||pending.containsKey(villager))return false;
         return activeByTown.getOrDefault(townId,0)<MAX_PER_TOWN;

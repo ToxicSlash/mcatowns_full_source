@@ -199,7 +199,8 @@ def connected_probe(root, mods, binary, project):
                    "TOWN_SPECIALIST_SOURCE_UNLOADED_OK", "TOWN_SPECIALIST_UNLOADED_TRAVEL_OK",
                    "TOWN_SPECIALIST_SHARED_OWNER_CLAIM_OK", "TOWN_SPECIALIST_SHARED_VISITOR_DENIED_OK",
                    "TOWN_SPECIALIST_LIVE_CATALOGUE_OK count=9", "TOWN_SPECIALIST_INVITE_UI_OK",
-                   "TOWN_SPECIALIST_REGISTER_UI_OK", "TOWN_SPECIALIST_EMPLOYED_SERVICE_OK"):
+                   "TOWN_SPECIALIST_REGISTER_UI_OK", "TOWN_SPECIALIST_EMPLOYED_SERVICE_OK",
+                   "TOWN_SPECIALIST_DIMENSION_RECEIPT_OK"):
         if marker not in server_log.read_text(encoding="utf-8", errors="replace"):
             raise RuntimeError("Missing specialist lifecycle witness: " + marker)
     client_text = client_log.read_text(encoding="utf-8", errors="replace")

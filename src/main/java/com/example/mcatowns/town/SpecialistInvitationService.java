@@ -36,7 +36,8 @@ public final class SpecialistInvitationService {
         var registry=PlayerTownRegistry.get(world);
         var town=registry.getOwnedTown(player.getUuid()).orElse(null);
         if(town==null||!registry.isOwner(town.townId(),player)
-                ||!SpecialistInvitations.get(world).canAdd(villager.getUuid(),town.townId()))return null;
+                ||!SpecialistInvitations.get(world).canAdd(villager.getUuid(),town.townId())
+                ||SpecialistInvitations.hasRecordInOtherWorld(world,villager.getUuid(),entry->true))return null;
         // Check existing resident ownership, not future employment capacity.
         // Same dimension as the owner's town for this initial slice.
         if(TownSavedData.get(world,town.townId()).getResidents().contains(villager.getUuid())

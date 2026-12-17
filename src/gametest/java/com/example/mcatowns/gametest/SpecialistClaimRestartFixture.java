@@ -91,6 +91,7 @@ final class SpecialistClaimRestartFixture {
         try{
             player.teleport(world,giver.getX()+1,giver.getY(),giver.getZ(),yaw,pitch);
             require(com.example.mcatowns.town.SpecialistInvitationService.canInvite(player,giver),"Actual claimant cannot invite without a bed");
+            SpecialistDimensionAuthorityFixture.verify(player,giver);
             require(com.example.mcatowns.town.SpecialistInvitationService.invite(player,giver),"Native claim invitation failed");
             var entry=com.example.mcatowns.town.SpecialistInvitations.get(world).find(giver.getUuid());
             require(entry!=null&&entry.owner().equals(player.getUuid())&&entry.townId().equals(town.townId())
