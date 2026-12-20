@@ -18,7 +18,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Comparator;
-import java.util.List;
 
 /** UI polish for the standalone MCA Towns blueprint screen. */
 @Mixin(value = TownBlueprintScreen.class, remap = false)
@@ -31,37 +30,11 @@ public abstract class TownBlueprintScreenMixin extends Screen {
     @Shadow(remap = false) private boolean showBuildingCatalog;
     @Shadow(remap = false) private String page;
 
-    @Unique private static final int MCATOWNS_VISIBLE_BUILDINGS = 10;
-    @Unique private int mcatowns$buildingScroll;
+    @Shadow(remap = false) private void focusBuildingPage(int index) { throw new AssertionError(); }
+    @Shadow(remap = false) private void changeBuildingPage(int direction) { throw new AssertionError(); }
 
     protected TownBlueprintScreenMixin(Text title) {
         super(title);
-    }
-
-    @Inject(method = "addBuildingModeButtons", at = @At("HEAD"), cancellable = true, remap = false)
-    private void mcatowns$buildingSubTabs(int left, int top, CallbackInfo ci) {
-        ci.cancel();
-
-        ButtonWidget list = ButtonWidget.builder(Text.literal("Building List"), ignored -> {
-                    showBuildingCatalog = false;
-                    mcatowns$reinitialize();
-                })
-                .dimensions(left + 16, top + 30, 86, 18)
-                .tooltip(Tooltip.of(Text.literal("View and manage registered town buildings.")))
-                .build();
-        list.active = showBuildingCatalog;
-        addDrawableChild(list);
-
-        ButtonWidget catalogue = ButtonWidget.builder(Text.literal("Catalogue"), ignored -> {
-                    showBuildingCatalog = true;
-                    showOutputBonuses = false;
-                    mcatowns$reinitialize();
-                })
-                .dimensions(left + 106, top + 30, 74, 18)
-                .tooltip(Tooltip.of(Text.literal("Browse building types, inspect a target, then register it.")))
-                .build();
-        catalogue.active = !showBuildingCatalog;
-        addDrawableChild(catalogue);
     }
 
     @Inject(method = "addCatalogButtons", at = @At("TAIL"), remap = false)
@@ -90,69 +63,8 @@ public abstract class TownBlueprintScreenMixin extends Screen {
         }
     }
 
-    @Inject(method = "addBuildingButtons", at = @At("HEAD"), cancellable = true, remap = false)
-    private void mcatowns$scrollableBuildingButtons(int left, int top, CallbackInfo ci) {
-        ci.cancel();
-        List<TownBlueprintView.BuildingEntry> all = view.registeredBuildings();
-        int maxScroll = Math.max(0, all.size() - MCATOWNS_VISIBLE_BUILDINGS);
-        mcatowns$buildingScroll = Math.max(0, Math.min(maxScroll, mcatowns$buildingScroll));
-
-        if (selectedRegisteredBuilding == null || !all.contains(selectedRegisteredBuilding)) {
-            selectedRegisteredBuilding = all.isEmpty() ? null : all.get(0);
-        }
-        if (selectedRegisteredBuilding != null) {
-            int selectedIndex = all.indexOf(selectedRegisteredBuilding);
-            if (selectedIndex < mcatowns$buildingScroll) mcatowns$buildingScroll = selectedIndex;
-            if (selectedIndex >= mcatowns$buildingScroll + MCATOWNS_VISIBLE_BUILDINGS) {
-                mcatowns$buildingScroll = selectedIndex - MCATOWNS_VISIBLE_BUILDINGS + 1;
-            }
-            mcatowns$buildingScroll = Math.max(0, Math.min(maxScroll, mcatowns$buildingScroll));
-        }
-
-        int end = Math.min(all.size(), mcatowns$buildingScroll + MCATOWNS_VISIBLE_BUILDINGS);
-        List<TownBlueprintView.BuildingEntry> visible = all.subList(mcatowns$buildingScroll, end);
-        for (int i = 0; i < visible.size(); i++) {
-            TownBlueprintView.BuildingEntry building = visible.get(i);
-            ButtonWidget button = ButtonWidget.builder(Text.literal(building.name()), ignored -> {
-                        selectedRegisteredBuilding = building;
-                        showOutputBonuses = false;
-                        mcatowns$reinitialize();
-                    })
-                    .dimensions(left + 16, top + 56 + i * 15, 150, 14)
-                    .tooltip(Tooltip.of(Text.literal(mcatowns$outputLine(building))))
-                    .build();
-            button.active = !building.equals(selectedRegisteredBuilding);
-            addDrawableChild(button);
-        }
-
-        if (selectedRegisteredBuilding != null) {
-            ButtonWidget bonuses = ButtonWidget.builder(Text.literal(showOutputBonuses ? "Overview" : "Bonuses"), ignored -> {
-                        showOutputBonuses = !showOutputBonuses;
-                        mcatowns$reinitialize();
-                    })
-                    .dimensions(left + 250, top + 188, 82, 18).build();
-            addDrawableChild(bonuses);
-        }
-    }
-
     @Inject(method = "drawBuildings", at = @At("TAIL"), remap = false)
     private void mcatowns$drawBuildingPolish(DrawContext context, int left, int top, CallbackInfo ci) {
-        List<TownBlueprintView.BuildingEntry> all = view.registeredBuildings();
-        if (all.size() > MCATOWNS_VISIBLE_BUILDINGS) {
-            int maxScroll = all.size() - MCATOWNS_VISIBLE_BUILDINGS;
-            int trackX = left + 170;
-            int trackY = top + 56;
-            int trackHeight = 150;
-            context.fill(trackX, trackY, trackX + 3, trackY + trackHeight, 0xFF3A3A3A);
-            int handleHeight = Math.max(18, trackHeight * MCATOWNS_VISIBLE_BUILDINGS / all.size());
-            int handleTravel = trackHeight - handleHeight;
-            int handleY = trackY + (maxScroll == 0 ? 0 : handleTravel * mcatowns$buildingScroll / maxScroll);
-            context.fill(trackX, handleY, trackX + 3, handleY + handleHeight, 0xFFAAAAAA);
-            int first = mcatowns$buildingScroll + 1;
-            int last = Math.min(all.size(), mcatowns$buildingScroll + MCATOWNS_VISIBLE_BUILDINGS);
-            context.drawTextWithShadow(textRenderer, Text.literal(first + "-" + last + " / " + all.size()), left + 18, top + 208, 0xAAAAAA);
-        }
-
         if (!showOutputBonuses || selectedRegisteredBuilding == null) return;
         TownBlueprintView.BuildingEntry building = selectedRegisteredBuilding;
         int x = left + 188;
@@ -182,17 +94,11 @@ public abstract class TownBlueprintScreenMixin extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
-        if ("buildings".equals(page) && !showBuildingCatalog
-                && view.registeredBuildings().size() > MCATOWNS_VISIBLE_BUILDINGS) {
+        if ("buildings".equals(page) && !showBuildingCatalog && amount != 0) {
             int left = mcatowns$panelLeft();
             int top = mcatowns$panelTop();
             if (mouseX >= left + 12 && mouseX <= left + 178 && mouseY >= top + 50 && mouseY <= top + 210) {
-                int maxScroll = view.registeredBuildings().size() - MCATOWNS_VISIBLE_BUILDINGS;
-                int next = Math.max(0, Math.min(maxScroll, mcatowns$buildingScroll + (amount < 0 ? 1 : -1)));
-                if (next != mcatowns$buildingScroll) {
-                    mcatowns$buildingScroll = next;
-                    mcatowns$reinitialize();
-                }
+                changeBuildingPage(amount < 0 ? 1 : -1);
                 return true;
             }
         }
@@ -214,8 +120,7 @@ public abstract class TownBlueprintScreenMixin extends Screen {
                     selectedRegisteredBuilding = hit;
                     showOutputBonuses = false;
                     int index = view.registeredBuildings().indexOf(hit);
-                    int maxScroll = Math.max(0, view.registeredBuildings().size() - MCATOWNS_VISIBLE_BUILDINGS);
-                    mcatowns$buildingScroll = Math.max(0, Math.min(maxScroll, index - MCATOWNS_VISIBLE_BUILDINGS / 2));
+                    focusBuildingPage(index);
                     mcatowns$reinitialize();
                     return true;
                 }
@@ -238,17 +143,6 @@ public abstract class TownBlueprintScreenMixin extends Screen {
     }
 
     @Unique private void mcatowns$reinitialize() { clearChildren(); init(); }
-
-    @Unique
-    private String mcatowns$outputLine(TownBlueprintView.BuildingEntry building) {
-        String line = "Output: " + building.output() + "%";
-        if ("farm".equals(building.type())) {
-            int base = Math.max(3, building.tier() * 3);
-            int food = Math.max(0, Math.round(base * building.output() / 100.0f));
-            line += " (+" + food + " Food/Day)";
-        }
-        return line;
-    }
 
     @Unique private int mcatowns$panelLeft() { return Math.max(128, width / 2 - 180); }
     @Unique private int mcatowns$panelTop() { return (height - 220) / 2; }

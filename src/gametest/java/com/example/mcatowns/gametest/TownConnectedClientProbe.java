@@ -191,7 +191,7 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                     return;
                 }
                 if (phase.equals("busy_hamlet") && !Files.exists(shared.resolve("ack-busy_hamlet"))
-                        && client.currentScreen instanceof TownBlueprintScreen) {
+                        && client.currentScreen instanceof TownBlueprintScreen screen) {
                     var view=McaBlueprintScreenBridge.getView();
                     if(view==null||view.founding())return;
                     var expectedBuildings=new java.util.HashSet<>(Files.readAllLines(shared.resolve("busy-buildings")));
@@ -206,6 +206,31 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                     }
                     if(!view.canManage()||view.rank()!=com.example.mcatowns.town.TownRank.HAMLET)
                         throw new IllegalStateException("Busy Hamlet permissions or rank incorrect");
+                    if (!click(screen, "Buildings", false)) throw new IllegalStateException("Building list unavailable");
+                    var offset = TownBlueprintScreen.class.getDeclaredField("buildingOffset");
+                    offset.setAccessible(true);
+                    var selection = TownBlueprintScreen.class.getDeclaredField("selectedRegisteredBuilding");
+                    selection.setAccessible(true);
+                    Object initial = selection.get(screen);
+                    if (!click(screen, "Next >", false) || offset.getInt(screen) != 9 || !java.util.Objects.equals(initial, selection.get(screen)))
+                        throw new IllegalStateException("Building pagination snapped back or lost selection");
+                    // Click the final visible entry by position, even when several buildings share a name.
+                    int visibleSlot = view.registeredBuildings().size() - 1 - offset.getInt(screen);
+                    int left = Math.max(128, ((net.minecraft.client.gui.screen.Screen)screen).width / 2 - 180);
+                    int top = (((net.minecraft.client.gui.screen.Screen)screen).height - 220) / 2;
+                    if (!((net.minecraft.client.gui.Element)screen).mouseClicked(left + 91, top + 63 + visibleSlot * 15, 0)
+                            || !view.registeredBuildings().get(view.registeredBuildings().size()-1).equals(selection.get(screen)))
+                        throw new IllegalStateException("Last registered building not selectable");
+                    Object last = selection.get(screen);
+                    if (!click(screen, "< Prev", false) || offset.getInt(screen) != 0)
+                        throw new IllegalStateException("Previous building page unavailable");
+                    if (!click(screen, "Overview / Map", false) || !click(screen, "Info", false)
+                            || !last.equals(selection.get(screen)) || offset.getInt(screen) != 9)
+                        throw new IllegalStateException("Map Info lost selected building");
+                    if (!((net.minecraft.client.gui.Element)screen).mouseScrolled(left + 70, top + 100, 1)
+                            || offset.getInt(screen) != 0 || !last.equals(selection.get(screen)))
+                        throw new IllegalStateException("Mouse wheel did not page independently of selection");
+                    System.out.println("TOWN_BUSY_HAMLET_BUILDING_PAGINATION_OK");
                     Files.writeString(shared.resolve("ack-busy_hamlet"),"verified");
                     System.out.println("TOWN_BUSY_HAMLET_CLIENT_OK buildings="+buildings.size()
                             +" residents="+residents.size()+" response_ticks="+(ticks-20));

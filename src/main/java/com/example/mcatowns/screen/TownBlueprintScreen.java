@@ -32,6 +32,8 @@ public class TownBlueprintScreen extends Screen {
     private static final int PANEL_WIDTH = 360;
     private static final int PANEL_HEIGHT = 220;
     private static final int TAB_WIDTH = 92;
+    private static final int BUILDINGS_PER_PAGE = 9;
+    private int buildingOffset;
     private final TownBlueprintView view;
     private final Map<ButtonWidget, ItemStack> icons = new LinkedHashMap<>();
     private TownBuildingCategory category = TownBuildingCategory.RESIDENTIAL;
@@ -141,7 +143,11 @@ public class TownBlueprintScreen extends Screen {
             String target = pages[i];
             ButtonWidget button = ButtonWidget.builder(Text.literal(labels[i]), ignored -> {
                         page = target;
-                        if (!"buildings".equals(target)) showBuildingCatalog = false;
+                        if (!"buildings".equals(target)) {
+                            showBuildingCatalog = false;
+                            resetFurniture();
+                            showOutputBonuses = false;
+                        }
                         clearChildren();
                         init();
                     })
@@ -153,24 +159,26 @@ public class TownBlueprintScreen extends Screen {
     }
 
     private void addBuildingModeButtons(int left, int top) {
-        ButtonWidget registered = ButtonWidget.builder(Text.literal("Registered"), ignored -> {
+        ButtonWidget registered = ButtonWidget.builder(Text.literal("Building List"), ignored -> {
                     showBuildingCatalog = false;
                     resetFurniture();
                     clearChildren();
                     init();
                 })
-                .dimensions(left + 16, top + 30, 78, 18).build();
+                .dimensions(left + 16, top + 30, 86, 18)
+                .tooltip(Tooltip.of(Text.literal("View and manage registered town buildings."))).build();
         registered.active = showBuildingCatalog;
         addDrawableChild(registered);
 
-        ButtonWidget catalog = ButtonWidget.builder(Text.literal("Catalog"), ignored -> {
+        ButtonWidget catalog = ButtonWidget.builder(Text.literal("Catalogue"), ignored -> {
                     showBuildingCatalog = true;
                     resetFurniture();
                     showOutputBonuses = false;
                     clearChildren();
                     init();
                 })
-                .dimensions(left + 98, top + 30, 68, 18).build();
+                .dimensions(left + 106, top + 30, 74, 18)
+                .tooltip(Tooltip.of(Text.literal("Browse building types, inspect a target, then register it."))).build();
         catalog.active = !showBuildingCatalog;
         addDrawableChild(catalog);
     }
@@ -328,11 +336,14 @@ public class TownBlueprintScreen extends Screen {
     }
 
     private void addBuildingButtons(int left, int top) {
-        List<TownBlueprintView.BuildingEntry> buildings = view.registeredBuildings().stream().limit(10).toList();
+        List<TownBlueprintView.BuildingEntry> buildings = view.registeredBuildings();
+        int lastPage = Math.max(0, (buildings.size() - 1) / BUILDINGS_PER_PAGE * BUILDINGS_PER_PAGE);
+        buildingOffset = Math.max(0, Math.min(lastPage, buildingOffset));
         if (selectedRegisteredBuilding == null || !buildings.contains(selectedRegisteredBuilding)) {
             selectedRegisteredBuilding = buildings.isEmpty() ? null : buildings.get(0);
         }
-        for (int i = 0; i < buildings.size(); i++) {
+        int end = Math.min(buildings.size(), buildingOffset + BUILDINGS_PER_PAGE);
+        for (int i = buildingOffset; i < end; i++) {
             TownBlueprintView.BuildingEntry building = buildings.get(i);
             ButtonWidget button = ButtonWidget.builder(Text.literal(building.name()), ignored -> {
                         selectedRegisteredBuilding = building;
@@ -341,11 +352,21 @@ public class TownBlueprintScreen extends Screen {
                         clearChildren();
                         init();
                     })
-                    .dimensions(left + 16, top + 56 + i * 15, 150, 14)
+                    .dimensions(left + 16, top + 56 + (i - buildingOffset) * 15, 150, 14)
                     .tooltip(Tooltip.of(Text.literal(outputLine(building))))
                     .build();
             button.active = !building.equals(selectedRegisteredBuilding);
             addDrawableChild(button);
+        }
+        if (buildings.size() > BUILDINGS_PER_PAGE) {
+            var previous = ButtonWidget.builder(Text.literal("< Prev"), ignored -> changeBuildingPage(-1))
+                    .dimensions(left + 16, top + 194, 42, 16).build();
+            previous.active = buildingOffset > 0;
+            addDrawableChild(previous);
+            var next = ButtonWidget.builder(Text.literal("Next >"), ignored -> changeBuildingPage(1))
+                    .dimensions(left + 124, top + 194, 42, 16).build();
+            next.active = end < buildings.size();
+            addDrawableChild(next);
         }
         if (selectedRegisteredBuilding != null && !furnitureTab) {
             ButtonWidget bonuses = ButtonWidget.builder(Text.literal(showOutputBonuses ? "Overview" : "Bonuses"), ignored -> {
@@ -356,6 +377,19 @@ public class TownBlueprintScreen extends Screen {
                     .dimensions(left + 250, top + 188, 82, 18).build();
             addDrawableChild(bonuses);
         }
+    }
+
+    private void focusBuildingPage(int index) {
+        buildingOffset = Math.max(0, index / BUILDINGS_PER_PAGE * BUILDINGS_PER_PAGE);
+    }
+
+    private void changeBuildingPage(int direction) {
+        int lastPage = Math.max(0, (view.registeredBuildings().size() - 1) / BUILDINGS_PER_PAGE * BUILDINGS_PER_PAGE);
+        int next = Math.max(0, Math.min(lastPage, buildingOffset + direction * BUILDINGS_PER_PAGE));
+        if (next == buildingOffset) return;
+        buildingOffset = next;
+        clearChildren();
+        init();
     }
 
     private void resetFurniture() {
@@ -502,7 +536,9 @@ public class TownBlueprintScreen extends Screen {
             addDrawableChild(ButtonWidget.builder(Text.literal("Info"), button -> {
                         page = "buildings";
                         showBuildingCatalog = false;
+                        resetFurniture();
                         showOutputBonuses = false;
+                        focusBuildingPage(view.registeredBuildings().indexOf(selectedRegisteredBuilding));
                         clearChildren();
                         init();
                     })
@@ -575,6 +611,13 @@ public class TownBlueprintScreen extends Screen {
                 context.drawTextWithShadow(textRenderer,Text.literal(label),x,y,0xFFFFFF);
                 context.drawTextWithShadow(textRenderer,Text.literal("+"+o.points()+" · max "+o.max()+(furniture.inspected()?" · "+o.contributes()+" pts":"")),x,y+9,0xCCCCCC);
             }
+        }
+        if (!view.founding() && page.equals("buildings") && !showBuildingCatalog
+                && view.registeredBuildings().size() > BUILDINGS_PER_PAGE) {
+            int total = view.registeredBuildings().size();
+            context.drawCenteredTextWithShadow(textRenderer,
+                    Text.literal((buildingOffset + 1) + "-" + Math.min(total, buildingOffset + BUILDINGS_PER_PAGE) + "/" + total),
+                    left + 91, top + 198, 0xCCCCCC);
         }
         drawRequirementTooltip(context, mouseX, mouseY);
     }
