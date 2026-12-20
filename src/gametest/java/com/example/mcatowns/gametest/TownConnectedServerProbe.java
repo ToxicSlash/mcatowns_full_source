@@ -181,6 +181,10 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     require(inspection.inspectionPassed() && inspection.inspectionType().equals("farm"), "Real farm inspection did not pass");
                     require(!TownBuildingService.canAllocateInfrastructure(data, TownBuildingDefinition.get("farm")),
                             "Fresh settlement must not have free community capacity");
+                    require(inspection.costLines().stream().anyMatch(line -> line.text().contains("Community infrastructure") && line.state() == -1),
+                            "Registration preview must explain missing community infrastructure: " + inspection.costLines());
+                    require(inspection.furnitureLines().stream().anyMatch(line -> line.text().contains("18/12") && line.state() == 1),
+                            "Farm preview must expose actual connected crop count");
                     advance("blocked_register");
                 } else if (phase.equals("blocked_register")) {
                     require(data.getRegisteredBuildings().isEmpty(), "Farm registered without community infrastructure");
@@ -206,6 +210,9 @@ public final class TownConnectedServerProbe implements ModInitializer {
                     advance("farm_inspect");
                 } else if (phase.equals("farm_inspect")) {
                     require(BlueprintSessionService.get(player).inspectionPassed(), "Farm inspection after community failed");
+                    require(BlueprintSessionService.get(player).costLines().stream().anyMatch(line ->
+                            line.text().contains("Community infrastructure") && line.state() == 1),
+                            "Registration preview must refresh after community capacity is provided");
                     advance("register");
                 } else if (phase.equals("register")) {
                     var session = BlueprintSessionService.get(player);

@@ -29,7 +29,6 @@ import java.util.UUID;
 
 public final class TownBuildingService {
     private static final Identifier BLUEPRINT = new Identifier("mca", "blueprint");
-    private static final Set<String> RESIDENCE_TYPES = Set.of("house", "big_house", "building");
     private static final long OPEN_DETECTION_TTL_TICKS = 60L * 20L;
     private static final Set<String> OPEN_STRUCTURE_TYPES = Set.of("campfire", "park", "bounty_board");
     private static final int MIN_ENCLOSED_FLOOR_AREA = 9;
@@ -174,8 +173,10 @@ public final class TownBuildingService {
         TownContext town = editableTown(player);
         if (town == null || !isHoldingBlueprint(player)) return;
         BlockPos target = detectPosition(player.getServerWorld(), player);
-        if (target == null) {
-            player.sendMessage(Text.literal("No supported structure could be detected here."), true);
+        if (target == null || !validInspectionTarget(player.getServerWorld(), town, target)) {
+            BlueprintSessionService.clear(player.getUuid());
+            player.sendMessage(Text.literal(target == null ? "No supported structure could be detected here."
+                    : "Detected target is outside the loaded town boundary."), true);
             return;
         }
         BlueprintSessionService.setDetected(player, List.of(target), target);
@@ -263,6 +264,16 @@ public final class TownBuildingService {
             return Optional.of(new DetectedStructure("unregistered_structure", "Unregistered Structure", true,
                     pos, bounds.min(), bounds.max(), enclosedFootprint));
         }
+        var state = world.getBlockState(pos);
+        String marker = state.isOf(ModBlocks.MAYOR_DESK) ? "civic_office"
+                : state.isOf(ModBlocks.STOREHOUSE) ? "storehouse"
+                : state.isOf(ModBlocks.SILO) ? "granary"
+                : state.isOf(ModBlocks.BARRACKS) ? "guard_post"
+                : state.isOf(Blocks.SMITHING_TABLE) || state.isOf(Blocks.GOLD_BLOCK) ? "jeweler" : "";
+        if (!marker.isEmpty()) {
+            return Optional.of(new DetectedStructure(marker, TownBuildingDefinition.get(marker).displayName(),
+                    false, pos, pos, pos, List.of()));
+        }
         return Optional.empty();
     }
 
@@ -282,6 +293,7 @@ public final class TownBuildingService {
                     .orElseGet(() -> detectNearbyPlayer(player))
                 : session.primaryDetected();
         if (target == null) {
+            BlueprintSessionService.clear(player.getUuid());
             player.sendMessage(Text.literal("No supported structure could be detected here."), true);
             return;
         }
@@ -637,6 +649,12 @@ public final class TownBuildingService {
             return fieldUnderPlayer;
         }
         BlockPos lookedAt = lookedAt(player);
+        // A genuinely selected marker or crop wins over a nearby unrelated
+        // campfire, board or field. Standing in a field still takes priority.
+        BlockPos selectedFarmland = FarmFieldScanner.farmlandAt(world, lookedAt);
+        if (selectedFarmland != null) return selectedFarmland;
+        if (world.isChunkLoaded(lookedAt) && !world.isOutOfHeightLimit(lookedAt)
+                && world.getWorldBorder().contains(lookedAt) && isDirectBuildingMarker(world, lookedAt)) return lookedAt;
         Optional<BlockPos> mcaCenter = MCAIntegration.getBuildingCenterAt(world, lookedAt);
         if (mcaCenter.isPresent()) {
             return mcaCenter.get();
@@ -652,18 +670,9 @@ public final class TownBuildingService {
             return campfire;
         }
 
-        BlockPos selectedFarmland = FarmFieldScanner.farmlandAt(world, lookedAt);
-        if (selectedFarmland != null) return selectedFarmland;
         BlockPos nearbyFarm = findNearbyFarm(world, player.getBlockPos(), 8);
         if (nearbyFarm != null) {
             return nearbyFarm;
-        }
-        if (isEither(world, lookedAt, Blocks.CAMPFIRE, Blocks.SOUL_CAMPFIRE)
-                || world.getBlockState(lookedAt).isOf(ModBlocks.MAYOR_DESK)
-                || world.getBlockState(lookedAt).isOf(ModBlocks.STOREHOUSE)
-                || world.getBlockState(lookedAt).isOf(ModBlocks.SILO)
-                || world.getBlockState(lookedAt).isOf(ModBlocks.BARRACKS)) {
-            return lookedAt;
         }
 
         // Parks are intentionally open structures. They are detected from
@@ -681,6 +690,14 @@ public final class TownBuildingService {
             return player.getBlockPos();
         }
         return null;
+    }
+
+    private static boolean isDirectBuildingMarker(ServerWorld world, BlockPos pos) {
+        var state = world.getBlockState(pos);
+        return isBountyBoard(world, pos) || state.isOf(Blocks.CAMPFIRE) || state.isOf(Blocks.SOUL_CAMPFIRE)
+                || state.isOf(ModBlocks.MAYOR_DESK) || state.isOf(ModBlocks.STOREHOUSE)
+                || state.isOf(ModBlocks.SILO) || state.isOf(ModBlocks.BARRACKS)
+                || state.isOf(Blocks.SMITHING_TABLE) || state.isOf(Blocks.GOLD_BLOCK);
     }
 
     private static BlockPos detectNearbyPlayer(ServerPlayerEntity player) {
@@ -1122,6 +1139,14 @@ public final class TownBuildingService {
                     new BlueprintSessionService.RequirementLine("- 8x flowers or leaves", 0),
                     new BlueprintSessionService.RequirementLine("- 1x park furniture block", 0));
             case "civic_office" -> List.of(new BlueprintSessionService.RequirementLine("- Mayor Desk", 0));
+            case "storehouse" -> List.of(new BlueprintSessionService.RequirementLine("- Storehouse block", 0));
+            case "granary" -> List.of(new BlueprintSessionService.RequirementLine("- Silo block", 0));
+            case "guard_post" -> List.of(new BlueprintSessionService.RequirementLine("- Barracks block", 0));
+            case "blacksmith" -> List.of(new BlueprintSessionService.RequirementLine("- MCA blacksmith, weaponsmith or toolsmith", 0));
+            case "inn" -> List.of(new BlueprintSessionService.RequirementLine("- MCA inn", 0));
+            case "scholar" -> List.of(new BlueprintSessionService.RequirementLine("- MCA library", 0));
+            case "jeweler" -> List.of(new BlueprintSessionService.RequirementLine("- Smithing table or gold block", 0),
+                    new BlueprintSessionService.RequirementLine("- 1x nearby gold block", 0));
             default -> List.of(new BlueprintSessionService.RequirementLine("- Matching Building Predicates", 0));
         };
     }
@@ -1130,47 +1155,77 @@ public final class TownBuildingService {
         TownContext town = editableTown(player);
         if (town == null) return neutralCostRequirementLines(definition);
         TownSavedData data = TownSavedData.get(player.getServerWorld(), town.townId());
-        return List.of(
-                new BlueprintSessionService.RequirementLine("- " + definition.registrationTokens() + " Town Tokens",
-                        TownTokenService.count(player.getInventory(), data) >= definition.registrationTokens() ? 1 : -1),
-                new BlueprintSessionService.RequirementLine("- " + definition.registrationCurrency() + " Currency",
-                        InventoryHelper.count(player.getInventory(), configuredCurrency()) >= definition.registrationCurrency() ? 1 : -1)
-        );
+        var lines = new ArrayList<BlueprintSessionService.RequirementLine>();
+        boolean creative = player.getAbilities().creativeMode;
+        int tokens = TownTokenService.count(player.getInventory(), data);
+        int currency = InventoryHelper.count(player.getInventory(), configuredCurrency());
+        lines.add(requirement("- Town Tokens: " + tokens + "/" + definition.registrationTokens() + (creative ? " (creative)" : ""),
+                creative || tokens >= definition.registrationTokens()));
+        lines.add(requirement("- Currency: " + currency + "/" + definition.registrationCurrency() + (creative ? " (creative)" : ""),
+                creative || currency >= definition.registrationCurrency()));
+        lines.add(requirement("- Rank: " + definition.requiredRank().displayName(), definition.availableAt(data.getTownRank())));
+        lines.add(requirement("- Building unlocked", data.isBuildingUnlocked(definition.id())));
+        lines.add(requirement("- Prosperity: " + data.getProsperity() + "/" + definition.prosperityRequired(),
+                data.getProsperity() >= definition.prosperityRequired()));
+        lines.add(requirement("- Town buildings: " + data.getRegisteredBuildingCount() + "/" + data.getTownRank().maxBuildings()
+                + " (needs free slot)", data.getRegisteredBuildingCount() < data.getTownRank().maxBuildings()));
+        if ("bounty_board".equals(definition.id())) {
+            lines.add(requirement("- Bounty Boards below cap " + data.getTownRank().maxBountyBoards(),
+                    data.countBuildings(definition.id()) < data.getTownRank().maxBountyBoards()));
+        }
+        if (definition.maxPerTown() != Integer.MAX_VALUE) {
+            lines.add(requirement("- " + definition.displayName() + " below cap " + definition.maxPerTown(),
+                    TownDefenceInfrastructure.canRegisterMore(data, definition.id())));
+        }
+        for (InfrastructureType type : InfrastructureType.values()) {
+            int needed = data.getInfrastructureReserved(type) + definition.reservedInfrastructure().getOrDefault(type, 0);
+            int available = data.getInfrastructureProvided(type) + definition.providedInfrastructure().getOrDefault(type, 0);
+            if (definition.reservedInfrastructure().containsKey(type) || needed > available)
+                lines.add(requirement("- " + type.displayName() + " infrastructure: " + available + "/" + needed
+                        + " after registration", available >= needed));
+        }
+        return List.copyOf(lines);
     }
 
-    private static List<BlueprintSessionService.RequirementLine> furnitureRequirementLines(ServerWorld world, BlockPos target,
+    private static BlueprintSessionService.RequirementLine requirement(String label, boolean met) {
+        return new BlueprintSessionService.RequirementLine(label, met ? 1 : -1);
+    }
+
+    /** Physical feedback uses the same target and predicates as registration. */
+    public static List<BlueprintSessionService.RequirementLine> furnitureRequirementLines(ServerWorld world, BlockPos target,
                                                                                            TownBuildingDefinition definition,
                                                                                            boolean passed) {
         if ("farm".equals(definition.id())) {
             FarmFieldScanner.Result field = FarmFieldScanner.scan(world, target);
-            return List.of(
-                    new BlueprintSessionService.RequirementLine("- Select crop or farmland", field.crops() > 0 ? 1 : -1),
-                    new BlueprintSessionService.RequirementLine("- 12 connected crops", field.valid() ? 1 : -1),
-                    new BlueprintSessionService.RequirementLine("- Tier caps: 25 / 64 / 144", 1)
-            );
+            return List.of(requirement("- Select crop or farmland", FarmFieldScanner.farmlandAt(world, target) != null),
+                    requirement("- Connected crops: " + field.crops() + "/" + FarmFieldScanner.MIN_CROPS, field.valid()),
+                    new BlueprintSessionService.RequirementLine("- Tier caps: 25 / 64 / 144", 0));
+        }
+        if ("residence".equals(definition.id())) {
+            var footprint = traceEnclosedFootprint(world, target);
+            return List.of(requirement("- Enclosed building", !footprint.isEmpty()),
+                    requirement("- Minimum 3x3 floor area", footprint.size() >= MIN_ENCLOSED_FLOOR_AREA),
+                    requirement("- 1x bed inside connected rooms", footprintHasBed(world, footprint)));
+        }
+        if ("park".equals(definition.id())) {
+            int decorations = countNearby(world, target, 6, TownBuildingService::isParkDecoration);
+            int furniture = countNearby(world, target, 6, TownBuildingService::isParkFurniture);
+            return List.of(requirement("- Flowers, leaves or decorations: " + decorations + "/8", decorations >= 8),
+                    requirement("- Park furniture: " + furniture + "/1", furniture >= 1));
         }
         return switch (definition.id()) {
-            case "residence" -> List.of(
-                    new BlueprintSessionService.RequirementLine("- Enclosed Building",
-                            isEnclosedBuilding(world, target) || MCAIntegration.getBuildingTypeAt(world, target).filter(RESIDENCE_TYPES::contains).isPresent() ? 1 : -1),
-                    new BlueprintSessionService.RequirementLine("- Minimum 3x3 floor area",
-                            enclosedFloorArea(world, target) >= MIN_ENCLOSED_FLOOR_AREA
-                                    || MCAIntegration.getBuildingTypeAt(world, target).filter(RESIDENCE_TYPES::contains).isPresent() ? 1 : -1),
-                    new BlueprintSessionService.RequirementLine("- 1x Bed", hasBed(world, target) ? 1 : -1)
-            );
-            case "campfire" -> List.of(new BlueprintSessionService.RequirementLine("- Campfire",
-                    findNearbyCampfire(world, target, 6) != null ? 1 : -1));
-            case "bounty_board" -> List.of(new BlueprintSessionService.RequirementLine("- 1x Bounty Board",
-                    findNearbyBountyBoard(world, target, 6) != null ? 1 : -1));
-            case "park" -> List.of(
-                    new BlueprintSessionService.RequirementLine("- 8x flowers or leaves",
-                            findNearbyPark(world, target, 6) != null
-                                    && countNearby(world, target, 6, TownBuildingService::isParkDecoration) >= 8 ? 1 : -1),
-                    new BlueprintSessionService.RequirementLine("- 1x park furniture block",
-                            findNearbyPark(world, target, 6) != null
-                                    && countNearby(world, target, 6, TownBuildingService::isParkFurniture) >= 1 ? 1 : -1));
-            case "civic_office" -> List.of(new BlueprintSessionService.RequirementLine("- Mayor Desk", world.getBlockState(target).isOf(ModBlocks.MAYOR_DESK) ? 1 : -1));
-            default -> List.of(new BlueprintSessionService.RequirementLine("- Matching Building Predicates", passed ? 1 : -1));
+            case "campfire" -> List.of(requirement("- Campfire", findNearbyCampfire(world, target, 6) != null));
+            case "bounty_board" -> List.of(requirement("- 1x Bounty Board", findNearbyBountyBoard(world, target, 6) != null));
+            case "civic_office" -> List.of(requirement("- Mayor Desk", world.getBlockState(target).isOf(ModBlocks.MAYOR_DESK)));
+            case "storehouse" -> List.of(requirement("- Storehouse block", world.getBlockState(target).isOf(ModBlocks.STOREHOUSE)));
+            case "granary" -> List.of(requirement("- Silo block", world.getBlockState(target).isOf(ModBlocks.SILO)));
+            case "guard_post" -> List.of(requirement("- Barracks block", world.getBlockState(target).isOf(ModBlocks.BARRACKS)));
+            case "blacksmith" -> List.of(requirement("- MCA blacksmith, weaponsmith or toolsmith", passed));
+            case "inn" -> List.of(requirement("- MCA inn", passed));
+            case "scholar" -> List.of(requirement("- MCA library", passed));
+            case "jeweler" -> List.of(requirement("- Smithing table or gold block", isEither(world, target, Blocks.SMITHING_TABLE, Blocks.GOLD_BLOCK)),
+                    requirement("- 1x nearby gold block", countNearby(world, target, 4, block -> block == Blocks.GOLD_BLOCK) >= 1));
+            default -> List.of(requirement("- Matching Building Predicates", passed));
         };
     }
 
@@ -1199,12 +1254,12 @@ public final class TownBuildingService {
      * not a nearby bed or a potentially stale native MCA bounding box. */
     public static List<BlockPos> residenceFootprint(ServerWorld world, BlockPos pos) {
         List<BlockPos> footprint = traceEnclosedFootprint(world, pos);
-        if (footprint.isEmpty()) return List.of();
-        for (BlockPos cell : footprint) {
-            if (world.isChunkLoaded(cell) && world.getBlockState(cell).getBlock() instanceof net.minecraft.block.BedBlock)
-                return footprint;
-        }
-        return List.of();
+        return footprintHasBed(world, footprint) ? footprint : List.of();
+    }
+
+    private static boolean footprintHasBed(ServerWorld world, List<BlockPos> footprint) {
+        return footprint.stream().anyMatch(cell -> world.isChunkLoaded(cell)
+                && world.getBlockState(cell).getBlock() instanceof net.minecraft.block.BedBlock);
     }
 
     private static boolean validateFarm(ServerWorld world, BlockPos center) {
@@ -1300,23 +1355,6 @@ public final class TownBuildingService {
                 || block == Blocks.SOUL_CAMPFIRE;
     }
 
-    private static boolean hasBed(ServerWorld world, BlockPos center) {
-        return countNearby(world, center, 6, block -> block == Blocks.RED_BED || block == Blocks.WHITE_BED
-                || block == Blocks.BLACK_BED || block == Blocks.BLUE_BED || block == Blocks.BROWN_BED
-                || block == Blocks.CYAN_BED || block == Blocks.GRAY_BED || block == Blocks.GREEN_BED
-                || block == Blocks.LIGHT_BLUE_BED || block == Blocks.LIGHT_GRAY_BED || block == Blocks.LIME_BED
-                || block == Blocks.MAGENTA_BED || block == Blocks.ORANGE_BED || block == Blocks.PINK_BED
-                || block == Blocks.PURPLE_BED || block == Blocks.YELLOW_BED) > 0;
-    }
-
-    private static boolean isEnclosedBuilding(ServerWorld world, BlockPos center) {
-        return !traceEnclosedFootprint(world, center).isEmpty();
-    }
-
-    private static int enclosedFloorArea(ServerWorld world, BlockPos center) {
-        return traceEnclosedFootprint(world, center).size();
-    }
-
     private static int wallDistance(ServerWorld world, BlockPos center,
                                      net.minecraft.util.math.Direction direction, int maxDistance) {
         for (int distance = 1; distance <= maxDistance; distance++) {
@@ -1383,7 +1421,8 @@ public final class TownBuildingService {
 
     private static BlockPos lookedAt(ServerPlayerEntity player) {
         HitResult hit = player.raycast(8.0, 0.0F, false);
-        return hit instanceof BlockHitResult blockHit ? blockHit.getBlockPos() : player.getBlockPos();
+        return hit.getType() == HitResult.Type.BLOCK && hit instanceof BlockHitResult blockHit
+                ? blockHit.getBlockPos() : player.getBlockPos();
     }
 
     private static boolean isEither(ServerWorld world, BlockPos pos, Block first, Block second) {

@@ -234,7 +234,8 @@ public class TownBlueprintScreen extends Screen {
                                 ModNetworking.sendRegisterTownBuilding(selectedBuilding.id());
                             })
                     .dimensions(left + 268, top + 190, 74, 18)
-                    .tooltip(Tooltip.of(Text.literal(cost(selectedBuilding))))
+                    .tooltip(Tooltip.of(Text.literal(cost(selectedBuilding)
+                            + "\nRegistration rechecks costs, town limits and the physical target.")))
                     .build();
             register.active = view.canManage() && selectedBuilding.unlocked() && !selectedBuilding.legacy()
                     && selectedBuilding.id().equals(view.inspectionType()) && view.inspectionPassed();
@@ -693,7 +694,7 @@ public class TownBlueprintScreen extends Screen {
         }
         context.drawTextWithShadow(textRenderer, Text.literal(selectedBuilding.unlocked() ? "Unlocked" : "Locked"), x, y + 62,
                 selectedBuilding.unlocked() ? 0x80D080 : 0xE08080);
-        context.drawTextWithShadow(textRenderer, Text.literal("Cost Requirements"), x, y + 74, requirementColor(selectedBuilding, true));
+        context.drawTextWithShadow(textRenderer, Text.literal("Registration Requirements"), x, y + 74, requirementColor(selectedBuilding, true));
         context.drawTextWithShadow(textRenderer, Text.literal("Physical Requirements"), x, y + 90, requirementColor(selectedBuilding, false));
     }
 
@@ -883,7 +884,8 @@ public class TownBlueprintScreen extends Screen {
     private int requirementColor(TownBlueprintView.BuildingOption option, boolean cost) {
         if (!option.id().equals(view.inspectionType())) return 0xAAAAAA;
         List<TownBlueprintView.RequirementLine> lines = cost ? view.inspectionCost() : view.inspectionFurniture();
-        return lines.stream().anyMatch(line -> line.state() < 0) ? 0xE08080 : 0x80D080;
+        if (lines.stream().anyMatch(line -> line.state() < 0)) return 0xE08080;
+        return lines.stream().anyMatch(line -> line.state() > 0) ? 0x80D080 : 0xAAAAAA;
     }
 
     private static int colorForState(int state) {

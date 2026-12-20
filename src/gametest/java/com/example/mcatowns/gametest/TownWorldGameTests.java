@@ -649,8 +649,14 @@ public final class TownWorldGameTests implements FabricGameTest {
         var right = context.getAbsolutePos(new BlockPos(6, 2, 2));
         context.assertTrue(TownBuildingService.residenceFootprint(world, left).size() == 9, "Bed-owning room must qualify");
         context.assertTrue(TownBuildingService.residenceFootprint(world, right).isEmpty(), "Neighbouring bed must not qualify");
+        var residence = com.example.mcatowns.town.TownBuildingDefinition.get("residence");
+        var unmet = TownBuildingService.furnitureRequirementLines(world, right, residence, false);
+        context.assertTrue(unmet.get(0).state() == 1 && unmet.get(1).state() == 1 && unmet.get(2).state() == -1,
+                "Inspection must explain missing bed in its own room: " + unmet);
         placeDoor(context, new BlockPos(4, 2, 2), false);
         context.assertTrue(TownBuildingService.residenceFootprint(world, right).size() == 21, "Connected room shares the bed");
+        context.assertTrue(TownBuildingService.furnitureRequirementLines(world, right, residence, true).stream()
+                .allMatch(line -> line.state() == 1), "Connected bed must satisfy feedback too");
         context.complete();
     }
 

@@ -57,9 +57,11 @@ public abstract class TownBlueprintScreenMixin extends Screen {
         context.drawTextWithShadow(textRenderer, Text.literal(target), left + 16, top + 174, targetColor);
 
         if (selectedBuilding != null && selectedBuilding.id().equals(view.inspectionType())) {
-            String result = view.inspectionPassed() ? "Inspection passed - ready to register" : "Inspection failed";
-            context.drawTextWithShadow(textRenderer, Text.literal(result), left + 188, top + 176,
-                    view.inspectionPassed() ? 0x80D080 : 0xE08080);
+            boolean requirementsMet = view.inspectionCost().stream().noneMatch(line -> line.state() < 0);
+            String result = !view.inspectionPassed() ? "Physical check failed"
+                    : requirementsMet ? "Physical check passed" : "Registration needs work";
+            context.drawTextWithShadow(textRenderer, Text.literal(result), left + 16, top + 162,
+                    view.inspectionPassed() && requirementsMet ? 0x80D080 : 0xE08080);
         }
     }
 
