@@ -40,7 +40,27 @@ The active handoff is [CURRENT_HANDOFF.md](../CURRENT_HANDOFF.md). Use the [shar
 | 2 — Basic civilian services | Retain working food and worker services and existing farm integration. Reduced repair, scholar study, farm registration, guard, Bountiful and UA/Cozy evidence remains valid where the provider paths match. |
 | 3 — Basic specialist release | Activate the pinned native catalogue and prove a normal player can invite, recruit, employ and use a specialist after resource reload. Only vanilla villagers that spawned as adults outside villages, including qualifying prison spawns, are eligible. Keep same-dimension admission, owner protections and durable state. Reuse accepted travel, registration, claims, expiry and restart where they cover the same path. See [lifecycle record](VILLAGER_SOCIAL_ROADMAP.md). |
 | 4 — Optimisation and pre-pack | Profile busy Hamlet ticks and player-visible UI on a matched pinned fixture. Prefer bounded loaded-only scans, change-driven cached building state, validated reload indexes, scoped sync, and on-demand client assets where safe. Keep recruitment work and any existing tickets bounded. Qualify actual MCA and Cozy/UA ownership on the authorised disposable pack after the shared release gates. |
+| 4B — Optional gameplay polish | Interruptible independent patches; never gates installed-pack qualification. See below. |
 | 5 — Post-release depth | Specialist presentation, expanded social and research content, military/provisions, festivals, advanced trade and higher ranks. Existing implemented features retain their save and gameplay contracts. |
+
+### Stage 4B — Interruptible gameplay polish (approved)
+
+Optional independent patches while the shared pack gate is blocked; not a prerequisite for pack qualification. These are investigation targets, not confirmed defects.
+
+| Patch | Scope |
+| --- | --- |
+| 4B.1 | Blueprint UI spacing, navigation, tooltips and consistency. |
+| 4B.2 | Building detection accuracy and actionable unmet-requirement feedback. |
+| 4B.3 | Resident home/workplace assignment, statuses and unavailable-worker feedback. |
+| 4B.4 | Existing specialist dialogue, recruitment feedback and service presentation. |
+| 4B.5 | Camp-to-Hamlet objectives, pacing and reward clarity; defer balance changes requiring pack evidence or approval. |
+| 4B.6 | Existing civic request variety and relevance to actual town needs; preserve request authority and consequences. |
+| 4B.7 | Farmer behaviour, weed maintenance and staffing feedback; preserve Cozy/UA ownership. |
+| 4B.8 | Food, Output, consumption and building bonus explanations. |
+| 4B.9 | Missing NPCs, invalid buildings and interrupted transaction recovery; preserve payment and save safety. |
+| 4B.10 | Larger/multiple-town profiling only if useful; optimise measured bottlenecks, not speculative scans. |
+
+**Execution contract:** Check the shared gate before selecting each patch and at every coherent checkpoint. If ready, stop optional polish immediately at a safe boundary and prioritise the installed-pack checklist; do not wait for Stage 4B completion. Keep each patch independently reviewable, revertible and compatible with the accepted save/gameplay contracts. Preserve the frozen reduced candidate as fallback; unfinished or unverified work must not enter the pack candidate. Record exact commit, focused verification, pending work and resume point in the handoff. Batch related edits within each patch; reuse accepted evidence and avoid redundant builds. Select only verified completed patches for the pack candidate, recording its exact identity and affected regression coverage. If a patch is interrupted, park it separately rather than blocking qualification. No Stage 5 expansion, new economy formulas, live instance edits or speculative performance redesign. Final balance and provider-dependent refinement await pack evidence.
 
 ### Specialist origin, assignment and claimant (Stage 3, Batch A)
 
