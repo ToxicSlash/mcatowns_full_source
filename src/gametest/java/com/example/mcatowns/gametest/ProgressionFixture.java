@@ -63,6 +63,9 @@ final class ProgressionFixture {
             register(player,data,"civic_office",office);
             register(player,data,"bounty_board",board);
             check(data.getRegisteredBuildingCount()==6,"Camp physical criteria incomplete");
+            var campChecklist=TownProgressionService.checklist(data, TownTokenService.count(inv,data));
+            check(campChecklist.size()==6 && TownProgressionService.checklistComplete(campChecklist),
+                    "Earned Camp checklist incomplete: "+campChecklist);
             move(player,bell);
             TownProgressionService.advance(player,bell);
             check(data.getTownRank()==TownRank.CAMP,"Earned Camp advancement failed: "+TownProgressionService.checklist(data,0));
@@ -123,8 +126,12 @@ final class ProgressionFixture {
             move(player,bell);
             TownProgressionService.advance(player,bell);
             check(data.getTownRank()==TownRank.CAMP&&foreign.getCount()==8,"Foreign tokens advanced Hamlet");
+            check(!TownProgressionService.checklistComplete(TownProgressionService.checklist(data,TownTokenService.count(inv,data))),
+                    "Foreign tokens incorrectly satisfy Hamlet checklist");
             inv.setStack(slot,ItemStack.EMPTY);
             earnedStacks.forEach(inv::setStack);
+            check(TownProgressionService.checklistComplete(TownProgressionService.checklist(data,TownTokenService.count(inv,data))),
+                    "Earned tokens did not satisfy Hamlet checklist");
             TownProgressionService.advance(player,bell);
             check(data.getTownRank()==TownRank.HAMLET&&TownTokenService.count(inv,data)==earned-8,"Hamlet payment incorrect");
             TownProgressionService.advance(player,bell);

@@ -210,6 +210,11 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                     }
                     if(!view.canManage()||view.rank()!=com.example.mcatowns.town.TownRank.HAMLET)
                         throw new IllegalStateException("Busy Hamlet permissions or rank incorrect");
+                    if (!click(screen, "Town", false)) throw new IllegalStateException("Town rank page unavailable");
+                    if (((net.minecraft.client.gui.screen.Screen)screen).children().stream().anyMatch(child ->
+                            child instanceof net.minecraft.client.gui.widget.ButtonWidget button
+                                    && button.getMessage().getString().equals("Advance Town")))
+                        throw new IllegalStateException("Released Hamlet incorrectly exposes an advance action");
                     if (!click(screen, "Buildings", false)) throw new IllegalStateException("Building list unavailable");
                     var offset = TownBlueprintScreen.class.getDeclaredField("buildingOffset");
                     offset.setAccessible(true);

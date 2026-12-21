@@ -43,10 +43,14 @@ public class TownManagerScreen extends Screen {
                     .build());
         }
         if (view.canManage() && selectedTab == 0 && com.example.mcatowns.town.TownProgressionService.nextReleaseRank(view.rank()) != null) {
-            addDrawableChild(ButtonWidget.builder(Text.translatable("screen.mcatowns.town_manager.advance"),
+            var advance = ButtonWidget.builder(Text.translatable("screen.mcatowns.town_manager.advance"),
                             button -> ModNetworking.sendAdvanceTown(view.bellPos()))
                     .dimensions(left + 10, (height - PANEL_HEIGHT) / 2 + PANEL_HEIGHT - 25, 100, 18)
-                    .build());
+                    .tooltip(net.minecraft.client.gui.tooltip.Tooltip.of(Text.literal(
+                            com.example.mcatowns.town.TownProgressionService.advancementTooltip(view.rank(),view.checklist()))))
+                    .build();
+            advance.active = com.example.mcatowns.town.TownProgressionService.checklistComplete(view.checklist());
+            addDrawableChild(advance);
         }
         addDrawableChild(ButtonWidget.builder(Text.literal("MCA Town Map"),
                         button -> ModNetworking.sendOpenTownBlueprint())
@@ -110,15 +114,16 @@ public class TownManagerScreen extends Screen {
                 Text.translatable("screen.mcatowns.town_manager.specialist_count", view.specialists(), view.rank().maxSpecialists()), left + 178, y + 50, 0xFFFFFF);
 
         drawProsperityBar(context, left + 18, top + 145, PANEL_WIDTH - 36);
-        TownRank next = view.rank().next();
+        TownRank next = com.example.mcatowns.town.TownProgressionService.nextReleaseRank(view.rank());
         context.drawTextWithShadow(textRenderer,
                 next == null
-                        ? Text.translatable("screen.mcatowns.town_manager.max_rank")
+                        ? Text.literal("Highest rank available in this release")
                         : Text.translatable("screen.mcatowns.town_manager.next_rank", next.displayName()),
                 left + 18, top + 165, 0xAAAAAA);
-        for (int i = 0; i < Math.min(6, view.checklist().size()); i++) {
+        if (next == null) return;
+        for (int i = 0; i < view.checklist().size(); i++) {
             String line = view.checklist().get(i);
-            context.drawTextWithShadow(textRenderer, Text.literal(line), left + 18 + (i % 2) * 145,
+            context.drawTextWithShadow(textRenderer, Text.literal(textRenderer.trimToWidth(line, 140)), left + 18 + (i % 2) * 145,
                     top + 180 + (i / 2) * 13, line.startsWith("✓") ? 0x80D080 : 0xE08080);
         }
     }

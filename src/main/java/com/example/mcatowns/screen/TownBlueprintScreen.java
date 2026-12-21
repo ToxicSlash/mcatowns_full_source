@@ -652,11 +652,13 @@ public class TownBlueprintScreen extends Screen {
     }
 
     private void addTownButtons(int left, int top) {
+        var next = com.example.mcatowns.town.TownProgressionService.nextReleaseRank(view.rank());
+        if (next == null) return;
         ButtonWidget advance = ButtonWidget.builder(Text.literal("Advance Town"), button -> ModNetworking.sendAdvanceTown(view.anchorPos()))
-                .dimensions(left + 242, top + 184, 100, 18)
-                .tooltip(Tooltip.of(Text.literal("Advance when all next-rank requirements are met.")))
+                .dimensions(left + 242, top + 194, 100, 18)
+                .tooltip(Tooltip.of(Text.literal(com.example.mcatowns.town.TownProgressionService.advancementTooltip(view.rank(), view.rankChecklist()))))
                 .build();
-        advance.active = view.canManage() && com.example.mcatowns.town.TownProgressionService.nextReleaseRank(view.rank()) != null;
+        advance.active = view.canManage() && com.example.mcatowns.town.TownProgressionService.checklistComplete(view.rankChecklist());
         addDrawableChild(advance);
     }
 
@@ -736,27 +738,36 @@ public class TownBlueprintScreen extends Screen {
 
     private void drawTown(DrawContext context, int left, int top) {
         var next = com.example.mcatowns.town.TownProgressionService.nextReleaseRank(view.rank());
-        String nextTier = next == null ? "Max" : next.displayName();
-        context.drawTextWithShadow(textRenderer, Text.literal("Town Rank: " + view.rank().displayName()), left + 18, top + 44, 0xFFE080);
-        context.drawTextWithShadow(textRenderer, Text.literal("Next: " + nextTier), left + 18, top + 58, 0xFFFFFF);
+        context.drawTextWithShadow(textRenderer, Text.literal(textRenderer.trimToWidth("Town Rank: " + view.rank().displayName(), 158)), left + 18, top + 44, 0xFFE080);
+        context.drawTextWithShadow(textRenderer, Text.literal(next == null ? "Release cap reached" : "Next: " + next.displayName()), left + 18, top + 58, 0xFFFFFF);
         context.drawTextWithShadow(textRenderer, Text.literal("Happiness: " + view.happiness()), left + 180, top + 44, 0xFFFFFF);
         context.drawTextWithShadow(textRenderer, Text.literal("Mayor Role: " + view.playerRank()), left + 180, top + 58, 0xFFFFFF);
 
-        int infrastructureY = top + 78;
-        for (int i = 0; i < Math.min(5, view.infrastructure().size()); i++) {
+        context.drawTextWithShadow(textRenderer, Text.literal("Infrastructure"), left + 18, top + 78, 0xFFE080);
+        for (int i = 0; i < view.infrastructure().size(); i++) {
             TownBlueprintView.InfrastructureEntry entry = view.infrastructure().get(i);
             String line = entry.type().displayName() + ": " + entry.available() + " free (" + entry.provided() + "/" + entry.reserved() + ")";
-            context.drawTextWithShadow(textRenderer, Text.literal(line), left + 18, infrastructureY + i * 12,
+            context.drawTextWithShadow(textRenderer, Text.literal(textRenderer.trimToWidth(line, 156)), left + 18, top + 92 + i * 12,
                     entry.available() > 0 ? 0xB8D8FF : 0xAAAAAA);
         }
-
-        int checklistY = top + 142;
-        context.drawTextWithShadow(textRenderer, Text.literal("Next-rank requirements"), left + 18, checklistY, 0xFFE080);
-        for (int i = 0; i < Math.min(5, view.rankChecklist().size()); i++) {
-            String line = view.rankChecklist().get(i);
-            context.drawTextWithShadow(textRenderer, Text.literal(line), left + 18, checklistY + 14 + i * 12,
-                    line.startsWith("✓") || line.startsWith("âœ“") ? 0x80D080 : 0xE08080);
+        if (next == null) {
+            context.drawTextWithShadow(textRenderer, Text.literal("Release progression complete"), left + 180, top + 78, 0x80D080);
+            return;
         }
+        context.drawTextWithShadow(textRenderer, Text.literal("Next-rank requirements"), left + 180, top + 78, 0xFFE080);
+        for (int i = 0; i < view.rankChecklist().size(); i++) {
+            String line = view.rankChecklist().get(i);
+            context.drawTextWithShadow(textRenderer, Text.literal(textRenderer.trimToWidth(line, 164)), left + 180, top + 92 + i * 12,
+                    line.startsWith("✓ ") ? 0x80D080 : 0xE08080);
+        }
+        String caps = "Next limits: " + next.maxBuildings() + " buildings, " + next.maxOccupancy() + " residents, "
+                + next.maxSpecialists() + " specialists";
+        context.drawTextWithShadow(textRenderer, Text.literal(caps), left + 18, top + 166, 0xFFE080);
+        String reward = next == com.example.mcatowns.town.TownRank.CAMP ? "Huntsman decree eligibility" : "Expedition decree + Hamlet research eligibility";
+        context.drawTextWithShadow(textRenderer, Text.literal(reward), left + 18, top + 179, 0xB8D8FF);
+        boolean ready = com.example.mcatowns.town.TownProgressionService.checklistComplete(view.rankChecklist());
+        context.drawTextWithShadow(textRenderer, Text.literal(ready ? "Ready: advance at your town bell" : "Complete the remaining requirements"),
+                left + 18, top + 198, ready ? 0x80D080 : 0xAAAAAA);
     }
 
     private void drawCatalog(DrawContext context, int left, int top) {

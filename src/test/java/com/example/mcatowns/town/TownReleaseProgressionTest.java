@@ -26,9 +26,22 @@ class TownReleaseProgressionTest {
         for (int i = 0; i < types.length; i++)
             assertTrue(data.registerBuilding(types[i], new BlockPos(i * 4 + 1, 64, 1)));
         assertTrue(TownProgressionService.requirementsMet(data, TownRank.CAMP));
+        var camp = TownProgressionService.checklist(data, 0);
+        assertEquals(6, camp.size());
+        assertTrue(camp.get(5).contains("Prosperity"));
+        assertTrue(TownProgressionService.checklistComplete(camp));
+        int savedProsperity = data.getProsperity();
+        data.addProsperity(-savedProsperity);
+        assertFalse(TownProgressionService.requirementsMet(data, TownRank.CAMP));
+        var lowProsperity = TownProgressionService.checklist(data, 0);
+        assertEquals(1, lowProsperity.stream().filter(line -> line.startsWith("✗ ")).count());
+        assertTrue(lowProsperity.get(5).startsWith("✗ Prosperity"));
+        data.addProsperity(savedProsperity);
         var farm = data.getBuildingAt(new BlockPos(21,64,1));
         assertTrue(data.replaceBuilding(farm.withStatus(BuildingStatus.NEEDS_INSPECTION)));
         assertFalse(TownProgressionService.requirementsMet(data, TownRank.CAMP));
+        assertFalse(TownProgressionService.checklistComplete(TownProgressionService.checklist(data, 0)));
+        assertTrue(TownProgressionService.checklist(data, 0).stream().anyMatch(line -> line.startsWith("✗ Farm 0 / 1")));
         assertTrue(data.replaceBuilding(farm));
         assertTrue(data.advanceTo(TownRank.CAMP));
         assertTrue(data.registerBuilding("storehouse", new BlockPos(30,64,1)));
@@ -40,7 +53,11 @@ class TownReleaseProgressionTest {
         assertTrue(TownProgressionService.requirementsMet(data, TownRank.HAMLET));
         assertFalse(TownProgressionService.requirementsMet(data, TownRank.VILLAGE));
         assertEquals(8, TownProgressionService.upgradeTokenCost(TownRank.HAMLET));
+        assertFalse(TownProgressionService.checklistComplete(TownProgressionService.checklist(data, 7)));
+        assertTrue(TownProgressionService.checklistComplete(TownProgressionService.checklist(data, 8)));
+        assertTrue(TownProgressionService.advancementTooltip(TownRank.CAMP, TownProgressionService.checklist(data, 7)).contains("Town Tokens 7 / 8"));
         assertTrue(data.advanceTo(TownRank.HAMLET));
         assertNull(TownProgressionService.nextReleaseRank(data.getTownRank()));
+        assertFalse(TownProgressionService.checklistComplete(TownProgressionService.checklist(data, 100)));
     }
 }
