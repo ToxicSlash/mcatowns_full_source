@@ -41,11 +41,13 @@ final class ScholarFixture {
             inv.setStack(0,new ItemStack(ModItems.ANCIENT_MANUSCRIPT));
             inv.setStack(1,new ItemStack(coin,2));
             config.greatEssenceItemId="numismatics:bevel";
-            check(!ScholarStudyService.quote(player,data,id).eligible(),"Unassigned scholar offered study");
+            check(!ScholarStudyService.quote(player,data,id).eligible()
+                    &&ScholarStudyService.quote(player,data,id).reason().contains("Assign"),"Unassigned scholar explanation");
             check(TownWorkforceSystem.assign(data,id,library.id())==TownWorkforceSystem.AssignmentResult.ASSIGNED,"Scholar assignment");
             var quote=ScholarStudyService.quote(player,data,id);
             check(quote.eligible()&&quote.essenceCost()==1,"Study quote unavailable");
             config.greatEssenceItemId="mcatowns:ci_missing_essence";
+            check(ScholarStudyService.quote(player,data,id).reason().contains("Great Essence"),"Missing essence explanation");
             act(player,id,quote);
             check(player.getMainHandStack().isOf(ModItems.ANCIENT_MANUSCRIPT)&&InventoryHelper.count(inv,coin)==2,"Missing provider paid study");
             config.greatEssenceItemId="numismatics:bevel";
@@ -65,7 +67,7 @@ final class ScholarFixture {
             for(int i=1;i<inv.main.size();i++)inv.setStack(i,new ItemStack(Items.COBBLESTONE,64));
             inv.setStack(0,new ItemStack(ModItems.STUDIED_MANUSCRIPT,2));
             var exchange=ScholarStudyService.quote(player,data,id);
-            check(!exchange.eligible(),"No output space must disable exchange");
+            check(!exchange.eligible()&&exchange.reason().contains("inventory"),"No output space explanation: "+exchange);
             act(player,id,exchange);
             check(inv.getStack(0).getCount()==2&&TownTokenService.count(inv,data,ModItems.RESEARCH_TOKEN)==0,"Full inventory consumed study");
             inv.setStack(2,ItemStack.EMPTY);

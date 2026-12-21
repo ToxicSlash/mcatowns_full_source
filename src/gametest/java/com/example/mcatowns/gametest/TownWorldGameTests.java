@@ -28,6 +28,20 @@ import java.util.Set;
 /** Real server-world fixtures. The test mod is not included in the production jar. */
 public final class TownWorldGameTests implements FabricGameTest {
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void specialistFeedbackSurvivesSnapshot(TestContext context) {
+        var view = new com.example.mcatowns.network.VillagerTownView(UUID.randomUUID(),"Witness",2,"Blacksmith",
+                true,false,false,0,List.of(),0,0,0,"",0,0,false,"","",0,false,"OFFER","",0,
+                "Invitation unavailable.","Requires currency.","Make room in inventory.");
+        var buf = new net.minecraft.network.PacketByteBuf(io.netty.buffer.Unpooled.buffer());
+        try {
+            view.write(buf);
+            context.assertTrue(view.equals(com.example.mcatowns.network.VillagerTownView.read(buf))&&!buf.isReadable(),
+                    "Specialist feedback must survive the snapshot exactly");
+        } finally { buf.release(); }
+        context.complete();
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
     public void barracksPendingHireSurvivesSaveAndRefundsOnce(TestContext context) {
         var world = context.getWorld();
         var pos = context.getAbsolutePos(new BlockPos(2, 2, 2));

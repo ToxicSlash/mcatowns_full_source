@@ -34,28 +34,40 @@ public final class VillagerRecruitmentService {
         int hearts = MCAIntegration.getHearts(player, villager);
         int cost = specialist == null ? MCATownsConfig.get().residentRecruitmentCost
                 : MCATownsConfig.get().specialistRecruitmentCost;
-        // Specialist registration requires the future invitation/arrival transaction (Batch B).
-        boolean canInvite = specialist == null && canRecruit(data, id, specialist, hearts, introduced)
-                && MCAIntegration.supportsRecruitment(villager)
-                && !alreadyResidentElsewhere(player, town, id)
-                && findHome(player, data, villager) != null
-                && (player.getAbilities().creativeMode || InventoryHelper.count(player.getInventory(), currencyItem()) >= cost);
+        // Keep the preview in the same order as the ordinary recruitment checks.
+        String recruitmentFeedback = "";
+        if (!employed && specialist == null) {
+            if(data.getResidents().size()>=data.getPopulationCapacity())recruitmentFeedback="Increase the town's housing capacity.";
+            else if(hearts<MCATownsConfig.get().residentFriendshipHearts)
+                recruitmentFeedback="Friendship: "+hearts+"/"+MCATownsConfig.get().residentFriendshipHearts+" hearts.";
+            else if(!MCAIntegration.supportsRecruitment(villager))recruitmentFeedback="This villager cannot be recruited through MCA.";
+            else if(alreadyResidentElsewhere(player,town,id))recruitmentFeedback="This villager already belongs to another town.";
+            else if(findHome(player,data,villager)==null)recruitmentFeedback="Provide an available bed in a usable registered residence.";
+            else if(!player.getAbilities().creativeMode&&InventoryHelper.count(player.getInventory(),currencyItem())<cost)
+                recruitmentFeedback="Currency: "+InventoryHelper.count(player.getInventory(),currencyItem())+"/"+cost+".";
+        }else if(!employed)recruitmentFeedback="Specialist invitation unavailable.";
+        boolean canInvite = !employed && specialist == null && recruitmentFeedback.isEmpty()
+                && canRecruit(data,id,specialist,hearts,introduced);
         String recruitmentPhase="",registrationRequirement="";
         long remainingTicks=0;
         if(SpecialistLifecycleActivation.enabled()&&!employed&&specialist!=null){
             var entry=SpecialistInvitations.get(player.getServerWorld()).find(id);
             if(entry==null){
                 recruitmentPhase="OFFER";
-                canInvite=SpecialistInvitationService.canInvite(player,villager);
+                var offer=SpecialistInvitationService.offer(player,villager);
+                canInvite=offer.eligible();
+                recruitmentFeedback=offer.reason();
                 cost=0;
             }else if(!entry.owner().equals(player.getUuid())||!entry.townId().equals(town.townId())){
                 recruitmentPhase="UNAVAILABLE";
+                recruitmentFeedback="This invitation belongs to another town or player.";
                 canInvite=false;
                 cost=0;
             }else{
                 long now=player.getServerWorld().getServer().getOverworld().getTime();
                 recruitmentPhase=entry.due(now)?"EXPIRED":entry.phase().name();
                 canInvite=false;
+                recruitmentFeedback="";
                 if("ARRIVED".equals(recruitmentPhase)){
                     var result=SpecialistRegistrationService.check(player,villager);
                     canInvite=result==SpecialistRegistrationService.Result.REGISTERED;
@@ -109,7 +121,8 @@ public final class VillagerRecruitmentService {
         ModNetworking.openVillagerTown(player, new VillagerTownView(villager.getUuid(), villager.getDisplayName().getString(),
                 hearts, specialist == null ? "" : specialist.displayName(), introduced, employed, canInvite, cost, research,
                 level, homeTier, workplaceTier,repair.itemId(),repair.damage(),repair.cost(),repair.eligible(),
-                study.inputId(),study.outputId(),study.essenceCost(),study.eligible(),recruitmentPhase,registrationRequirement,remainingTicks));
+                study.inputId(),study.outputId(),study.essenceCost(),study.eligible(),recruitmentPhase,registrationRequirement,remainingTicks,
+                recruitmentFeedback,repair.reason(),study.reason()));
     }
 
     /** Separate explicit actions: a replayed invitation must never register a villager. */
@@ -120,6 +133,7 @@ public final class VillagerRecruitmentService {
             var result=SpecialistRegistrationService.register(player,id);
             if(result!=SpecialistRegistrationService.Result.REGISTERED)
                 player.sendMessage(Text.literal("Specialist registration: "+result.name().toLowerCase(java.util.Locale.ROOT).replace('_',' ')),true);
+            else player.sendMessage(Text.literal("Specialist registered."),false);
         }else if(!SpecialistInvitationService.invite(player,villager)){
             player.sendMessage(Text.translatable("text.mcatowns.recruitment_requirements_missing"),true);
         }else if(villager.getCustomer() instanceof ServerPlayerEntity customer){

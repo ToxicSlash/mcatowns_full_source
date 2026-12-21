@@ -136,12 +136,16 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                             boolean register=phase.equals("specialist_register_ui");
                             if(!view.villagerId().equals(npcId))return;
                             if(repair){
+                                if(!view.repairFeedback().isEmpty())
+                                    throw new IllegalStateException("Eligible repair displayed a blocking reason: "+view.repairFeedback());
                                 if(!view.employed()||!view.specialist().equals("Blacksmith")
                                         ||!view.repairEligible()||view.repairDamage()!=100
                                         ||!view.repairItemId().equals("minecraft:iron_sword")||view.repairCost()<=0)
                                     throw new IllegalStateException("Employed specialist interaction did not quote valid repair: "+view);
                             }else{
                                 if(!view.recruitmentPhase().equals(register?"ARRIVED":"OFFER"))return;
+                                if(!view.recruitmentFeedback().isEmpty())
+                                    throw new IllegalStateException("Eligible invitation/registration displayed a blocking reason: "+view.recruitmentFeedback());
                                 if(!view.canInvite()||!view.introductionsComplete()||view.employed())
                                     throw new IllegalStateException("Specialist view denied valid player action: "+view);
                             }

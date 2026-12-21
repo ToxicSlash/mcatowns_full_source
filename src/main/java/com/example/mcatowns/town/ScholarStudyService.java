@@ -14,9 +14,9 @@ import java.util.UUID;
  * Both conversions consume one input; repeat requests must pay again. */
 public final class ScholarStudyService {
     private ScholarStudyService(){}
-    public record Quote(String inputId,String outputId,int essenceCost,boolean eligible){}
+    public record Quote(String inputId,String outputId,int essenceCost,boolean eligible,String reason){}
     private record Plan(Quote quote,ItemStack result,Item essence,int slot){}
-    private static final Quote NONE=new Quote("","",0,false);
+    private static final Quote NONE=new Quote("","",0,false,"Hold an ancient or studied item in your main hand.");
     public static Quote quote(ServerPlayerEntity player,TownSavedData data,UUID id){
         var plan=plan(player,data,id);
         return plan==null?NONE:plan.quote();
@@ -40,8 +40,14 @@ public final class ScholarStudyService {
         boolean validFee=cost==0||essence!=null&&essence!=input&&essence!=output
                 &&essence!=ModItems.TOWN_TOKEN&&essence!=ModItems.RESEARCH_TOKEN
                 &&InventoryHelper.count(player.getInventory(),essence)>=cost;
-        boolean eligible=slot>=0&&validFee&&SpecialistServiceAccess.assignedAndNearby(player,data,id,SpecialistType.SCHOLAR);
-        return new Plan(new Quote(Registries.ITEM.getId(input).toString(),Registries.ITEM.getId(output).toString(),cost,eligible),
+        String reason=SpecialistServiceAccess.accessProblem(player,data,id,SpecialistType.SCHOLAR);
+        if(reason.isEmpty()&&slot<0)reason="Make room for the resulting item in your inventory.";
+        if(reason.isEmpty()&&!validFee){
+            if(essence==null||essence==input||essence==output||essence==ModItems.TOWN_TOKEN||essence==ModItems.RESEARCH_TOKEN)
+                reason="Configured Great Essence is unavailable or conflicts with the exchange.";
+            else reason="Great Essence: "+InventoryHelper.count(player.getInventory(),essence)+"/"+cost+".";
+        }
+        return new Plan(new Quote(Registries.ITEM.getId(input).toString(),Registries.ITEM.getId(output).toString(),cost,reason.isEmpty(),reason),
                 result,essence,slot);
     }
     // A single held material can always be replaced in place. Otherwise reserve
@@ -64,7 +70,9 @@ public final class ScholarStudyService {
         var plan=plan(player,data,id);
         if(plan==null||!plan.quote().eligible()||!plan.quote().inputId().equals(input)
                 ||!plan.quote().outputId().equals(output)||plan.quote().essenceCost()!=expectedCost){
-            player.sendMessage(Text.literal("Study unavailable or quote changed."),true);return;
+            player.sendMessage(Text.literal(plan==null?NONE.reason():plan.quote().eligible()?"Study quote changed.":plan.quote().reason()),true);
+            if(world.getEntity(id) instanceof VillagerEntity villager)VillagerRecruitmentService.open(player,villager);
+            return;
         }
         // The slot is reserved synchronously. Fee cannot overlap input/output.
         var inv=player.getInventory();

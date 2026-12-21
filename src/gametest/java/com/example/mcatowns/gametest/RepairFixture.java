@@ -44,10 +44,11 @@ final class RepairFixture {
             inventory.setStack(1,new ItemStack(coin,16));
             var id=smith.getUuid();
             var unassigned=BlacksmithRepairService.quote(player,data,id);
-            check(!unassigned.eligible(),"Unassigned smith offered repairs");
+            check(!unassigned.eligible()&&unassigned.reason().contains("Assign"),"Unassigned smith explanation: "+unassigned);
             check(TownWorkforceSystem.assign(data,id,building.id())==TownWorkforceSystem.AssignmentResult.ASSIGNED,"Smith assignment");
             check(data.getBuildingAt(anchor).status()==BuildingStatus.INFRASTRUCTURE_BLOCKED
-                    &&!BlacksmithRepairService.quote(player,data,id).eligible(),"Smith without logistics offered service");
+                    &&!BlacksmithRepairService.quote(player,data,id).eligible()
+                    &&BlacksmithRepairService.quote(player,data,id).reason().contains("infrastructure"),"Smith without logistics offered service");
             check(data.registerBuilding(logistics),"Repair fixture logistics registration");
             logisticsRegistered=true;
             TownBuildingService.refreshDerivedValues(data);
@@ -56,6 +57,7 @@ final class RepairFixture {
                     +" workplace="+data.getBuildingAt(anchor).status());
             int cost=quote.cost();
             inventory.setStack(1,new ItemStack(coin,cost-1));
+            check(BlacksmithRepairService.quote(player,data,id).reason().contains("Currency:"),"Missing repair fee explanation");
             BlacksmithRepairService.repair(player,id,quote.itemId(),quote.damage(),cost);
             check(sword.getDamage()==100&&InventoryHelper.count(inventory,coin)==cost-1,"Shortage charged repair");
             inventory.setStack(1,new ItemStack(coin,cost));

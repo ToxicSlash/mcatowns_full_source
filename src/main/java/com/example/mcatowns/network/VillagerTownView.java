@@ -29,8 +29,22 @@ public record VillagerTownView(
         boolean studyEligible,
         String recruitmentPhase,
         String registrationRequirement,
-        long remainingTicks
+        long remainingTicks,
+        String recruitmentFeedback,
+        String repairFeedback,
+        String studyFeedback
 ) {
+    public VillagerTownView(UUID villagerId,String name,int hearts,String specialist,boolean introductionsComplete,
+                            boolean employed,boolean canInvite,int recruitmentCost,List<ResearchOption> research,
+                            int specialistLevel,int homeTier,int workplaceTier,String repairItemId,int repairDamage,
+                            int repairCost,boolean repairEligible,String studyInputId,String studyOutputId,
+                            int studyEssenceCost,boolean studyEligible,String recruitmentPhase,
+                            String registrationRequirement,long remainingTicks) {
+        this(villagerId,name,hearts,specialist,introductionsComplete,employed,canInvite,recruitmentCost,research,
+                specialistLevel,homeTier,workplaceTier,repairItemId,repairDamage,repairCost,repairEligible,
+                studyInputId,studyOutputId,studyEssenceCost,studyEligible,recruitmentPhase,registrationRequirement,remainingTicks,
+                "","","");
+    }
     public VillagerTownView(UUID villagerId,String name,int hearts,String specialist,boolean introductionsComplete,
                             boolean employed,boolean canInvite,int recruitmentCost,List<ResearchOption> research,
                             int specialistLevel,int homeTier,int workplaceTier) {
@@ -70,6 +84,9 @@ public record VillagerTownView(
         buf.writeString(recruitmentPhase,32);
         buf.writeString(registrationRequirement,32);
         buf.writeVarLong(Math.max(0,Math.min(72_000L,remainingTicks)));
+        buf.writeString(recruitmentFeedback,256);
+        buf.writeString(repairFeedback,256);
+        buf.writeString(studyFeedback,256);
     }
 
     public static VillagerTownView read(PacketByteBuf buf) {
@@ -115,9 +132,16 @@ public record VillagerTownView(
             requirement=buf.readString(32);
             remaining=Math.max(0,Math.min(72_000L,buf.readVarLong()));
         }
+        String recruitmentFeedback="",repairFeedback="",studyFeedback="";
+        if(buf.isReadable()){
+            recruitmentFeedback=buf.readString(256);
+            repairFeedback=buf.readString(256);
+            studyFeedback=buf.readString(256);
+        }
         return new VillagerTownView(id, name, hearts, specialist, introduced, employed, invite,
                 cost, List.copyOf(research), level, home, workplace,repairItem,damage,repairCost,repairEligible,
-                studyInput,studyOutput,essence,studyEligible,phase,requirement,remaining);
+                studyInput,studyOutput,essence,studyEligible,phase,requirement,remaining,
+                recruitmentFeedback,repairFeedback,studyFeedback);
     }
 
     public record ResearchOption(String id, String name, boolean unlocked, int scraps, int essence,
