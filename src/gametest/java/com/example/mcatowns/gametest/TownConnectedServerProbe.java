@@ -503,10 +503,18 @@ public final class TownConnectedServerProbe implements ModInitializer {
             for(int i=0;i<inventory.main.size();i++)inventory.setStack(i,new ItemStack(Items.COBBLESTONE,64));
             inventory.setStack(5,new ItemStack(Items.OAK_LOG,4));
             data.setActiveRequest(request);
+            var preview = com.example.mcatowns.town.TownRequestService.requirementLines(player,data);
+            require(preview.size()==1 && preview.get(0).contains("4 / 5") && !com.example.mcatowns.town.TownRequestService.materialsReady(preview),
+                    "Aliased request materials preview disagrees with transaction: "+preview);
             com.example.mcatowns.town.TownRequestService.submit(player,bell,request.name(),request.dueDay());
             require(data.getActiveRequest()==request&&inventory.getStack(5).getCount()==4,
                     "Aliased material requirements allowed partial payment");
             inventory.setStack(5,new ItemStack(Items.OAK_LOG,6));
+            require(com.example.mcatowns.town.TownRequestService.materialsReady(com.example.mcatowns.town.TownRequestService.requirementLines(player,data)),
+                    "Aggregate request cost should now be ready");
+            var storagePreview = com.example.mcatowns.town.TownRequestService.requirementLines(player.getServerWorld(),data);
+            require(storagePreview.size()==1 && storagePreview.get(0).contains("storage unavailable"),
+                    "Unavailable storehouse reported fictional stock: "+storagePreview);
             com.example.mcatowns.town.TownRequestService.submit(player,bell,request.name(),request.dueDay());
             require(data.getActiveRequest()==null&&inventory.getStack(5).getCount()==1
                     &&data.getPendingTownTokens()==2&&data.getPendingBevelRewards()==1,"Full inventory lost request rewards");

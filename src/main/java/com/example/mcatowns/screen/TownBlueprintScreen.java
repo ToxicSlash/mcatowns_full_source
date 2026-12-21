@@ -120,11 +120,16 @@ public class TownBlueprintScreen extends Screen {
         }
         if (page.equals("town")) addTownButtons(left, top);
         if (page.equals("requests") && view.canManage() && !view.requestName().isBlank()) {
-            addDrawableChild(ButtonWidget.builder(Text.literal("Submit carried supplies"), ignored -> {
+            boolean ready = com.example.mcatowns.town.TownRequestService.materialsReady(view.requestRequirements());
+            var submit = ButtonWidget.builder(Text.literal("Submit carried supplies"), ignored -> {
                 McaBlueprintScreenBridge.openNextOn("requests");
                 ModNetworking.sendSubmitTownRequest(view.anchorPos(), view.requestName(), view.requestDueDay());
-            }).dimensions(left + 18, top + 128, 140, 18)
-                .tooltip(Tooltip.of(Text.literal("Hand in all requested materials near your town bell."))).build());
+            }).dimensions(left + 188, top + 40, 154, 18)
+                .tooltip(Tooltip.of(Text.literal((ready ? "All carried materials ready." : "Gather all missing materials and refresh.")
+                        + "\nOptional request: owner hand-in within 8 blocks of the town bell."
+                        + "\n" + String.join("\n", view.requestRequirements())))).build();
+            submit.active = ready && currentDay() <= view.requestDueDay();
+            addDrawableChild(submit);
         }
 
         if (view.canManage()) {
@@ -854,12 +859,18 @@ public class TownBlueprintScreen extends Screen {
             context.drawTextWithShadow(textRenderer, Text.literal("No active community request."), left + 18, y + 16, 0xCCCCCC);
         } else {
             context.drawTextWithShadow(textRenderer, Text.literal(view.requestName() + " · " + view.requestType()), left + 18, y + 16, 0xFFFFFF);
-            context.drawTextWithShadow(textRenderer, Text.literal("Due in " + Math.max(0, view.requestDueDay() - day) + " days"), left + 18, y + 30, 0xCCCCCC);
+            long remaining = view.requestDueDay() - day;
+            String deadline = remaining < 0 ? "Hand-in deadline passed" : remaining == 0 ? "Due today" : "Due in " + remaining + " days";
+            context.drawTextWithShadow(textRenderer, Text.literal(deadline + " · Optional"), left + 18, y + 30, remaining < 0 ? 0xE08080 : 0xCCCCCC);
             for (int i = 0; i < Math.min(4, view.requestRequirements().size()); i++) {
-                context.drawTextWithShadow(textRenderer, Text.literal(view.requestRequirements().get(i)), left + 18, y + 46 + i * 12, 0xCCCCCC);
+                String line = view.requestRequirements().get(i);
+                int color = line.startsWith("✓ ") ? 0x80D080 : line.startsWith("✗ ") ? 0xE08080 : 0xCCCCCC;
+                context.drawTextWithShadow(textRenderer, Text.literal(textRenderer.trimToWidth(line, 320)), left + 18, y + 46 + i * 12, color);
             }
+            if (view.requestRequirements().size() > 4)
+                context.drawTextWithShadow(textRenderer, Text.literal("+" + (view.requestRequirements().size() - 4) + " more materials"), left + 18, y + 88, 0xCCCCCC);
             context.drawTextWithShadow(textRenderer, Text.literal("Reward: +" + view.requestProsperity() + " Prosperity, +"
-                    + view.requestTokens() + " Town Tokens"), left + 18, y + 98, 0x80D080);
+                    + view.requestTokens() + " Town Tokens"), left + 18, y + 100, 0x80D080);
         }
 
         int eventY = top + 158;

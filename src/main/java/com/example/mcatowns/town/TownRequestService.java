@@ -68,58 +68,107 @@ public final class TownRequestService {
         var world = player.getServerWorld();
         var registry = PlayerTownRegistry.get(world);
         var town = registry.getTownAt(bell).orElse(null);
-        if (town == null || !registry.isOwner(town.townId(), player)
-                || !world.isChunkLoaded(bell) || player.squaredDistanceTo(bell.toCenterPos()) > 64.0) return;
+        if (town == null || !registry.isOwner(town.townId(), player)) return;
+        if (!world.isChunkLoaded(bell) || player.squaredDistanceTo(bell.toCenterPos()) > 64.0) {
+            player.sendMessage(net.minecraft.text.Text.literal("Stand within 8 blocks of your town bell to hand in supplies."), true);
+            return;
+        }
         var data = TownSavedData.get(world, town.townId());
         var request = data.getActiveRequest();
         long day = TownManager.getDay(world);
         if (request == null || !request.name().equals(expectedName) || request.dueDay() != expectedDueDay
-                || day > request.dueDay()) return;
+                || day > request.dueDay()) {
+            player.sendMessage(net.minecraft.text.Text.literal("This request changed or its hand-in deadline passed."), true);
+            refreshBlueprint(player,town);
+            return;
+        }
         var costs = resolveCosts(request);
-        if (costs.isEmpty()) return;
-        if (costs.entrySet().stream().anyMatch(e ->
-                com.example.mcatowns.util.InventoryHelper.count(player.getInventory(), e.getKey()) < e.getValue())) {
-            player.sendMessage(net.minecraft.text.Text.literal("You do not have all the requested materials."), true);
+        if (costs.isEmpty()) {
+            player.sendMessage(net.minecraft.text.Text.literal("Request materials are unavailable or invalid."), true);
+            refreshBlueprint(player,town);
+            return;
+        }
+        var missing = costs.entrySet().stream().filter(e ->
+                com.example.mcatowns.util.InventoryHelper.count(player.getInventory(), e.getKey()) < e.getValue()).findFirst();
+        if (missing.isPresent()) {
+            var entry = missing.get();
+            int carried = com.example.mcatowns.util.InventoryHelper.count(player.getInventory(), entry.getKey());
+            player.sendMessage(net.minecraft.text.Text.literal("Missing supplies: " + displayItem(entry.getKey())
+                    + " " + carried + " / " + entry.getValue() + "."), true);
+            refreshBlueprint(player,town);
             return;
         }
         costs.forEach((item, amount) -> com.example.mcatowns.util.InventoryHelper.remove(player.getInventory(), item, amount));
         complete(data,request,day,true);
         TownTokenService.claimPending(player, data);
         player.sendMessage(net.minecraft.text.Text.literal("Community request completed."), false);
+        refreshBlueprint(player,town);
+    }
+
+    private static void refreshBlueprint(net.minecraft.server.network.ServerPlayerEntity player,TownContext town) {
+        com.example.mcatowns.event.BlueprintTownCreationHandler.refreshRequestBlueprint(player,town);
     }
 
     public static List<String> requirementLines(net.minecraft.server.network.ServerPlayerEntity player, TownSavedData data) {
         TownRequest request = data.getActiveRequest();
         if (request == null) return List.of();
-        return request.requirements().entrySet().stream().map(entry -> displayItem(entry.getKey()) + ": "
-                + com.example.mcatowns.util.InventoryHelper.count(player.getInventory(), item(entry.getKey()))
-                + " / " + entry.getValue() + " (carried)").toList();
+        return requirementLines(request, item -> com.example.mcatowns.util.InventoryHelper.count(player.getInventory(), item), "carried");
     }
 
     public static List<String> requirementLines(ServerWorld world, TownSavedData data) {
         TownRequest request = data.getActiveRequest();
         if (request == null) return List.of();
         StorehouseBlockEntity storehouse = findStorehouse(world, data);
-        List<String> lines = new ArrayList<>();
-        request.requirements().forEach((id, needed) -> {
-            Item item = item(id);
-            int stored = storehouse == null ? 0 : count(storehouse, item);
-            lines.add(displayItem(id) + ": " + stored + " / " + needed);
-        });
-        return lines;
+        return requirementLines(request, storehouse == null ? null : item -> count(storehouse, item), "stored");
+    }
+
+    private static List<String> requirementLines(TownRequest request, java.util.function.ToIntFunction<Item> available, String source) {
+        // Use precisely the same aggregate costs as either transaction. Alias
+        // IDs cannot appear independently affordable when their sum is not.
+        var costs = resolveCosts(request);
+        if (costs.isEmpty()) return List.of("✗ Invalid or unavailable request materials");
+        return costs.entrySet().stream().sorted(java.util.Comparator.comparing(entry -> Registries.ITEM.getId(entry.getKey()).toString()))
+                .map(entry -> {
+                    String name = displayItem(entry.getKey());
+                    int needed = entry.getValue();
+                    if (available == null) return name + ": ? / " + needed + " (storage unavailable)";
+                    int amount = available.applyAsInt(entry.getKey());
+                    return (amount >= needed ? "✓ " : "✗ ") + name + ": " + amount + " / " + needed + " (" + source + ")";
+                }).toList();
+    }
+
+    public static boolean materialsReady(List<String> lines) {
+        return !lines.isEmpty() && lines.stream().allMatch(line -> line.startsWith("✓ "));
+    }
+
+    /** Existing generic needs are always possible. Contextual needs come only
+     * from usable buildings and actual housing/food pressure, not broken facilities.
+     * Repeated entries are intentional weights, not additional simultaneous tasks. */
+    static List<RequestTemplate> requestPool(TownSavedData data) {
+        List<RequestTemplate> pool = new ArrayList<>(GENERIC);
+        if (data.getResidents().size() >= data.getPopulationCapacity()) {
+            pool.addAll(GENERIC.stream().filter(template -> "timber".equals(template.id()) || "wool".equals(template.id())).toList());
+        }
+        if (TownProgressionService.usableCount(data, "farm") > 0) {
+            pool.add(template("harvest", "Harvest Supplies", "minecraft:wheat", 12));
+            if (TownProgressionService.usableCount(data, "storehouse") > 0 && data.getFoodCapacity() > 0
+                    && (long)data.getFoodReserves() * 4 < data.getFoodCapacity()) {
+                pool.add(template("pantry", "Community Pantry Supplies", "minecraft:bread", 10));
+            }
+        }
+        if (TownProgressionService.usableCount(data, "blacksmith") > 0) pool.add(new RequestTemplate("smithy", "Smithy Supplies",
+                Map.of("minecraft:iron_ingot", 8, "minecraft:coal", 12)));
+        if (TownProgressionService.usableCount(data, "guard_post") > 0) pool.add(new RequestTemplate("guard", "Guard Equipment",
+                Map.of("minecraft:arrow", 16, "minecraft:leather", 8)));
+        if (TownProgressionService.usableCount(data, "scholar") > 0) pool.add(new RequestTemplate("scholar", "Scholar's Materials",
+                Map.of("minecraft:paper", 16, "minecraft:book", 4, "minecraft:ink_sac", 4)));
+        if (TownProgressionService.usableCount(data, "inn") > 0) pool.add(new RequestTemplate("inn", "Inn Supplies",
+                Map.of("minecraft:bread", 10, "minecraft:white_wool", 6, "minecraft:glass_bottle", 4)));
+        return List.copyOf(pool);
     }
 
     private static TownRequest generate(ServerWorld world, TownSavedData data, long day) {
-        List<RequestTemplate> pool = new ArrayList<>(GENERIC);
-        if (data.hasBuilding("blacksmith")) pool.add(new RequestTemplate("smithy", "Smithy Supplies",
-                Map.of("minecraft:iron_ingot", 8, "minecraft:coal", 12)));
-        if (data.hasBuilding("guard_post")) pool.add(new RequestTemplate("guard", "Guard Equipment",
-                Map.of("minecraft:arrow", 16, "minecraft:leather", 8)));
-        if (data.hasBuilding("scholar")) pool.add(new RequestTemplate("scholar", "Scholar's Materials",
-                Map.of("minecraft:paper", 16, "minecraft:book", 4, "minecraft:ink_sac", 4)));
-        if (data.hasBuilding("inn")) pool.add(new RequestTemplate("inn", "Inn Supplies",
-                Map.of("minecraft:bread", 10, "minecraft:white_wool", 6, "minecraft:glass_bottle", 4)));
-
+        List<RequestTemplate> pool = requestPool(data);
         RequestTemplate selected = pool.get(world.random.nextInt(pool.size()));
         boolean important = data.getTownRank().ordinal() >= TownRank.HAMLET.ordinal() && world.random.nextInt(5) == 0;
         int scale = 1 + Math.max(0, data.getPopulation()) / 10 + (important ? 1 : 0);
@@ -192,8 +241,10 @@ public final class TownRequestService {
         }
     }
 
-    private static Item item(String id) { return Registries.ITEM.get(new Identifier(id)); }
-    private static String displayItem(String id) { String path = new Identifier(id).getPath().replace('_', ' '); return Character.toUpperCase(path.charAt(0)) + path.substring(1); }
+    private static String displayItem(Item item) {
+        String path = Registries.ITEM.getId(item).getPath().replace('_', ' ');
+        return path.isEmpty() ? "Unknown material" : Character.toUpperCase(path.charAt(0)) + path.substring(1);
+    }
     private static RequestTemplate template(String id, String name, String item, int count) { return new RequestTemplate(id, name, Map.of(item, count)); }
-    private record RequestTemplate(String id, String name, Map<String, Integer> requirements) { }
+    record RequestTemplate(String id, String name, Map<String, Integer> requirements) { }
 }

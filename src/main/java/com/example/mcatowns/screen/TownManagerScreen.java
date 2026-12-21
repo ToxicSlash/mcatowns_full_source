@@ -151,10 +151,14 @@ public class TownManagerScreen extends Screen {
             context.drawTextWithShadow(textRenderer, Text.literal("No active community request."), left + 18, y + 15, 0xCCCCCC);
         } else {
             context.drawTextWithShadow(textRenderer, Text.literal(view.requestName() + " · " + view.requestType()), left + 18, y + 15, 0xFFFFFF);
-            context.drawTextWithShadow(textRenderer, Text.literal("Due in: " + Math.max(0, view.requestDueDay() - day) + " days"), left + 18, y + 29, 0xCCCCCC);
+            long remaining = view.requestDueDay() - day;
+            String deadline = remaining < 0 ? "Due day passed; delivery check pending" : remaining == 0 ? "Due today" : "Due in " + remaining + " days";
+            context.drawTextWithShadow(textRenderer, Text.literal(deadline + " · Optional"), left + 18, y + 29, 0xCCCCCC);
             int maxLines = Math.min(3, view.requestRequirements().size());
             for (int i = 0; i < maxLines; i++) {
-                context.drawTextWithShadow(textRenderer, Text.literal(view.requestRequirements().get(i)), left + 18, y + 43 + i * 12, 0xCCCCCC);
+                String line = view.requestRequirements().get(i);
+                int color = line.startsWith("✓ ") ? 0x80D080 : line.startsWith("✗ ") ? 0xE08080 : 0xCCCCCC;
+                context.drawTextWithShadow(textRenderer, Text.literal(textRenderer.trimToWidth(line, PANEL_WIDTH - 36)), left + 18, y + 43 + i * 12, color);
             }
             context.drawTextWithShadow(textRenderer, Text.literal("Reward: +" + view.requestProsperity()
                     + " Prosperity, +" + view.requestTokens() + " Town Tokens"), left + 18, y + 81, 0x80D080);

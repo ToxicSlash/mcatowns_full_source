@@ -110,7 +110,18 @@ public final class BlueprintTownCreationHandler {
         openBlueprint(player, town);
     }
 
+    /** Re-send the current authorized request snapshot without opening-time grants or generation. */
+    public static void refreshRequestBlueprint(ServerPlayerEntity player, TownContext town) {
+        if (town == null || !isHoldingBlueprint(player)
+                || !PlayerTownRegistry.get(player.getServerWorld()).isOwner(town.townId(), player)) return;
+        openBlueprint(player, town, false);
+    }
+
     private static void openBlueprint(ServerPlayerEntity player, TownContext town) {
+        openBlueprint(player, town, true);
+    }
+
+    private static void openBlueprint(ServerPlayerEntity player, TownContext town, boolean normalOpening) {
         Item crown = getCrown();
         int scraps = InventoryHelper.count(player.getInventory(), ModItems.BLUEPRINT_SCRAP);
         if (town == null) {
@@ -130,16 +141,17 @@ public final class BlueprintTownCreationHandler {
         }
 
         TownSavedData data = TownSavedData.get(player.getServerWorld(), town.townId());
-        TownBuildingService.expireUnregisteredOpenDetection(player);
+        if (normalOpening) TownBuildingService.expireUnregisteredOpenDetection(player);
         BlueprintSessionService.SessionState session = BlueprintSessionService.get(player);
         boolean canManage = hasAdminAccess(player) || ("player_created".equals(town.source())
                 ? PlayerTownRegistry.get(player.getServerWorld()).isOwner(town.townId(), player)
                 : TownManager.hasMayorAuthority(player, town));
-        if (data.getTownCenter().equals(BlockPos.ORIGIN)) data.setTownCenter(town.center());
-
-        com.example.mcatowns.town.TownTokenService.claimPending(player, data);
-        com.example.mcatowns.integration.TownDecreeService.claimAvailable(player, data);
-        TownRequestService.ensureStarterRequest(player.getServerWorld(), town, data);
+        if (normalOpening) {
+            if (data.getTownCenter().equals(BlockPos.ORIGIN)) data.setTownCenter(town.center());
+            com.example.mcatowns.town.TownTokenService.claimPending(player, data);
+            com.example.mcatowns.integration.TownDecreeService.claimAvailable(player, data);
+            TownRequestService.ensureStarterRequest(player.getServerWorld(), town, data);
+        }
         TownRequest request = data.getActiveRequest();
         String eventId = data.getActiveRandomEvent();
         String eventName = TownEventPresentation.displayName(eventId);
