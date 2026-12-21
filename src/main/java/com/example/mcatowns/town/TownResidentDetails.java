@@ -8,6 +8,7 @@ import net.minecraft.registry.Registries;
 
 import java.lang.reflect.Method;
 import java.util.Locale;
+import java.util.UUID;
 
 /**
  * Resolves small, display-only resident details when the town UI is opened. This never scans the world and does not
@@ -50,9 +51,24 @@ public final class TownResidentDetails {
 
     public static String status(Entity entity, RegisteredTownBuilding workplace) {
         if (entity == null) return "Unloaded";
-        // Do not claim patrols until a real patrol assignment exists.
-        if (isGuard(entity)) return workplace == null ? "Idle" : "Working";
-        return workplace == null ? "Idle" : "Working";
+        if (!entity.isAlive()) return "Unavailable";
+        if (workplace == null) return "Unassigned";
+        return switch (workplace.status()) {
+            case NEEDS_INSPECTION -> "Needs inspection";
+            case INFRASTRUCTURE_BLOCKED -> "Infrastructure blocked";
+            default -> "Assigned";
+        };
+    }
+
+    /** Only explicit specialist home reservations are tracked; not ordinary MCA bed ownership. */
+    public static String homeName(TownSavedData data, UUID resident) {
+        var home = data.getSpecialistHome(resident);
+        if (home == null) return data.getSpecialists().containsKey(resident) ? "Not assigned" : "Not tracked";
+        var building = data.getRegisteredBuildings().stream().filter(entry -> entry.id().equals(home.buildingId()))
+                .findFirst().orElse(null);
+        if (building == null || !"residence".equals(building.type())) return "Unavailable";
+        var pos = building.anchor();
+        return "Residence (" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + ")";
     }
 
     private static String titleCase(String value) {

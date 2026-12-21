@@ -34,12 +34,15 @@ public class TownBlueprintScreen extends Screen {
     private static final int TAB_WIDTH = 92;
     private static final int BUILDINGS_PER_PAGE = 9;
     private int buildingOffset;
+    private static final int RESIDENTS_PER_PAGE = 7, WORKPLACES_PER_PAGE = 5;
+    private int residentOffset, workplaceOffset;
+    private boolean choosingWorkplace;
+    private static final java.util.UUID NO_WORKPLACE = new java.util.UUID(0L, 0L);
     private final TownBlueprintView view;
     private final Map<ButtonWidget, ItemStack> icons = new LinkedHashMap<>();
     private TownBuildingCategory category = TownBuildingCategory.RESIDENTIAL;
     private TownBlueprintView.BuildingOption selectedBuilding;
     private TownBlueprintView.ResidentEntry selectedResident;
-    private List<TownBlueprintView.ResidentEntry> visibleResidents = List.of();
     private TownBlueprintView.BuildingEntry selectedRegisteredBuilding;
     private boolean showOutputBonuses;
     private boolean furnitureTab;
@@ -70,6 +73,22 @@ public class TownBlueprintScreen extends Screen {
     public TownBlueprintScreen(TownBlueprintView view, String initialPage, TownBuildingCategory initialCategory) {
         this(view, initialPage);
         if (initialCategory != null) this.category = initialCategory;
+    }
+
+    /** Restore the same resident selection and list positions after a server refresh. */
+    public void restoreResidentNavigation(TownBlueprintScreen previous) {
+        if (!page.equals("residents") || !previous.page.equals("residents")
+                || view.founding() || previous.view.founding() || !view.anchorPos().equals(previous.view.anchorPos())) return;
+        showSpecialists = previous.showSpecialists;
+        residentOffset = previous.residentOffset;
+        workplaceOffset = previous.workplaceOffset;
+        choosingWorkplace = previous.choosingWorkplace;
+        if (previous.selectedResident != null) {
+            var id = previous.selectedResident.id();
+            selectedResident = view.residents().stream().filter(entry -> entry.id().equals(id)
+                    && entry.specialist() == showSpecialists).findFirst().orElse(null);
+        }
+        if (selectedResident == null) choosingWorkplace = false;
     }
 
     @Override
@@ -243,46 +262,77 @@ public class TownBlueprintScreen extends Screen {
         }
     }
 
+    private List<TownBlueprintView.ResidentEntry> residentsInTab() {
+        return view.residents().stream().filter(entry -> entry.specialist() == showSpecialists).toList();
+    }
+
+    private List<TownBlueprintView.BuildingEntry> workplaces() {
+        return view.registeredBuildings().stream().filter(building -> building.workerSlots() > 0).toList();
+    }
+
+    private static int pageOffset(int offset, int count, int pageSize) {
+        return Math.max(0, Math.min(offset, Math.max(0, (count - 1) / pageSize * pageSize)));
+    }
+
+    private void rebuildResidentPage() {
+        clearChildren();
+        init();
+    }
+
+    private void selectResidentTab(boolean specialists) {
+        showSpecialists = specialists;
+        selectedResident = null;
+        residentOffset = workplaceOffset = 0;
+        choosingWorkplace = false;
+        rebuildResidentPage();
+    }
+
     private void addVillagerButtons(int left, int top) {
-        ButtonWidget residents = ButtonWidget.builder(Text.literal("Residents"), ignored -> {
-            showSpecialists = false;
-            selectedResident = null;
-            clearChildren();
-            init();
-        }).dimensions(left + 16, top + 44, 86, 18).build();
+        var residents = ButtonWidget.builder(Text.literal("Residents"), ignored -> selectResidentTab(false))
+                .dimensions(left + 16, top + 44, 80, 18).build();
         residents.active = showSpecialists;
         addDrawableChild(residents);
-
-        ButtonWidget specialists = ButtonWidget.builder(Text.literal("Specialists"), ignored -> {
-            showSpecialists = true;
-            selectedResident = null;
-            clearChildren();
-            init();
-        }).dimensions(left + 108, top + 44, 86, 18).build();
+        var specialists = ButtonWidget.builder(Text.literal("Specialists"), ignored -> selectResidentTab(true))
+                .dimensions(left + 100, top + 44, 82, 18).build();
         specialists.active = !showSpecialists;
         addDrawableChild(specialists);
 
-        visibleResidents = view.residents().stream()
-                .filter(entry -> entry.specialist() == showSpecialists).limit(7).toList();
-        List<TownBlueprintView.ResidentEntry> entries = visibleResidents;
+        List<TownBlueprintView.ResidentEntry> entries = residentsInTab();
+        residentOffset = pageOffset(residentOffset, entries.size(), RESIDENTS_PER_PAGE);
         if (selectedResident == null || !entries.contains(selectedResident)) {
             selectedResident = entries.isEmpty() ? null : entries.get(0);
+            choosingWorkplace = false;
+            workplaceOffset = 0;
         }
-        for (int i = 0; i < entries.size(); i++) {
-            TownBlueprintView.ResidentEntry entry = entries.get(i);
-            ButtonWidget select = ButtonWidget.builder(Text.literal(entry.name()), ignored -> {
+        for (int i = residentOffset; i < Math.min(entries.size(), residentOffset + RESIDENTS_PER_PAGE); i++) {
+            var entry = entries.get(i);
+            var select = ButtonWidget.builder(Text.literal(textRenderer.trimToWidth(entry.name(), 158)), ignored -> {
                         selectedResident = entry;
-                        clearChildren();
-                        init();
+                        workplaceOffset = 0;
+                        choosingWorkplace = false;
+                        rebuildResidentPage();
                     })
-                    .dimensions(left + 16, top + 68 + i * 18, 166, 16)
-                    .tooltip(Tooltip.of(Text.literal("Assigned: " + entry.assignedBuildingName())))
+                    .dimensions(left + 16, top + 68 + (i - residentOffset) * 18, 166, 16)
+                    .tooltip(Tooltip.of(Text.literal(entry.name() + "\nStatus: " + entry.status()
+                            + "\nWorkplace: " + entry.assignedBuildingName() + "\nHome: " + entry.homeBuildingName())))
                     .build();
             select.active = !entry.equals(selectedResident);
             addDrawableChild(select);
         }
+        if (entries.size() > RESIDENTS_PER_PAGE) {
+            var prev = ButtonWidget.builder(Text.literal("< Prev"), ignored -> {
+                residentOffset -= RESIDENTS_PER_PAGE; rebuildResidentPage();
+            }).dimensions(left + 16, top + 198, 42, 16).build();
+            prev.active = residentOffset > 0;
+            addDrawableChild(prev);
+            var next = ButtonWidget.builder(Text.literal("Next >"), ignored -> {
+                residentOffset += RESIDENTS_PER_PAGE; rebuildResidentPage();
+            }).dimensions(left + 140, top + 198, 42, 16).build();
+            next.active = residentOffset + RESIDENTS_PER_PAGE < entries.size();
+            addDrawableChild(next);
+        }
 
-        ButtonWidget autoAssign = ButtonWidget.builder(Text.literal("Auto Assign"), ignored -> {
+        var autoAssign = ButtonWidget.builder(Text.literal("Auto Assign"), ignored -> {
                     McaBlueprintScreenBridge.openNextOn("residents");
                     ModNetworking.sendAutoAssignTownWorkers();
                 })
@@ -291,33 +341,64 @@ public class TownBlueprintScreen extends Screen {
                 .build();
         autoAssign.active = view.canManage() && !view.residents().isEmpty() && !showSpecialists;
         addDrawableChild(autoAssign);
-
         if (selectedResident == null) return;
-        ButtonWidget unassign = ButtonWidget.builder(Text.literal("Unassign"), ignored -> {
-                    McaBlueprintScreenBridge.openNextOn("residents");
-                    ModNetworking.sendAssignTownWorker(selectedResident.id(), new java.util.UUID(0L, 0L));
-                })
-                .dimensions(left + 192, top + 104, 72, 16)
-                .build();
-        unassign.active = view.canManage() && selectedResident.assignedBuildingId().getLeastSignificantBits() != 0L;
-        addDrawableChild(unassign);
 
-        List<TownBlueprintView.BuildingEntry> workplaces = view.registeredBuildings().stream()
-                .filter(building -> building.workerSlots() > 0).limit(5).toList();
-        for (int i = 0; i < workplaces.size(); i++) {
-            TownBlueprintView.BuildingEntry building = workplaces.get(i);
-            String label = building.name() + " " + building.workerCount() + "/" + building.workerSlots();
-            ButtonWidget assign = ButtonWidget.builder(Text.literal(label), ignored -> {
-                        McaBlueprintScreenBridge.openNextOn("residents");
-                        ModNetworking.sendAssignTownWorker(selectedResident.id(), building.id());
-                    })
-                    .dimensions(left + 270, top + 104 + i * 18, 72, 16)
-                    .tooltip(Tooltip.of(Text.literal("Assign to " + building.name())))
-                    .build();
-            assign.active = view.canManage() && !building.id().equals(selectedResident.assignedBuildingId())
-                    && building.workerCount() < building.workerSlots();
-            addDrawableChild(assign);
+        if (!choosingWorkplace) {
+            var choose = ButtonWidget.builder(Text.literal("Workplaces"), ignored -> {
+                choosingWorkplace = true;
+                workplaceOffset = 0;
+                rebuildResidentPage();
+            }).dimensions(left + 192, top + 176, 150, 17)
+                    .tooltip(Tooltip.of(Text.literal("View all workplaces, including unavailable ones."))).build();
+            addDrawableChild(choose);
+        } else {
+            var places = workplaces();
+            workplaceOffset = pageOffset(workplaceOffset, places.size(), WORKPLACES_PER_PAGE);
+            for (int i = workplaceOffset; i < Math.min(places.size(), workplaceOffset + WORKPLACES_PER_PAGE); i++) {
+                var building = places.get(i);
+                boolean current = building.id().equals(selectedResident.assignedBuildingId());
+                boolean compatible = com.example.mcatowns.town.TownWorkforceSystem.matchesWorkplace(selectedResident.specialistType(), building.type());
+                boolean full = building.workerCount() >= building.workerSlots();
+                String reason = current ? "Current workplace"
+                        : !compatible ? "Specialist requires a matching workplace"
+                        : full ? "No free worker slots" : !view.canManage() ? "Town management permission required" : "Assign to " + building.name();
+                String label = building.name() + " " + building.workerCount() + "/" + building.workerSlots();
+                if (current) label = "* " + label;
+                var assign = ButtonWidget.builder(Text.literal(textRenderer.trimToWidth(label, 144)), ignored -> {
+                            McaBlueprintScreenBridge.openNextOn("residents");
+                            ModNetworking.sendAssignTownWorker(selectedResident.id(), building.id());
+                        })
+                        .dimensions(left + 192, top + 84 + (i - workplaceOffset) * 18, 150, 16)
+                        .tooltip(Tooltip.of(Text.literal(building.name() + " (" + posText(building.pos()) + ")\n"
+                                + reason + "\nStatus: " + titleCase(building.status())))).build();
+                assign.active = view.canManage() && !current && compatible && !full;
+                addDrawableChild(assign);
+            }
+            if (places.size() > WORKPLACES_PER_PAGE) {
+                var prev = ButtonWidget.builder(Text.literal("< Jobs"), ignored -> {
+                    workplaceOffset -= WORKPLACES_PER_PAGE; rebuildResidentPage();
+                }).dimensions(left + 192, top + 178, 42, 16).build();
+                prev.active = workplaceOffset > 0;
+                addDrawableChild(prev);
+                var next = ButtonWidget.builder(Text.literal("Jobs >"), ignored -> {
+                    workplaceOffset += WORKPLACES_PER_PAGE; rebuildResidentPage();
+                }).dimensions(left + 300, top + 178, 42, 16).build();
+                next.active = workplaceOffset + WORKPLACES_PER_PAGE < places.size();
+                addDrawableChild(next);
+            }
+            addDrawableChild(ButtonWidget.builder(Text.literal("Details"), ignored -> {
+                choosingWorkplace = false; rebuildResidentPage();
+            }).dimensions(left + 192, top + 198, 72, 16).build());
         }
+
+        var unassign = ButtonWidget.builder(Text.literal("Unassign"), ignored -> {
+                    McaBlueprintScreenBridge.openNextOn("residents");
+                    ModNetworking.sendAssignTownWorker(selectedResident.id(), NO_WORKPLACE);
+                })
+                .dimensions(left + (choosingWorkplace ? 270 : 192), top + 198, choosingWorkplace ? 72 : 150, 16)
+                .tooltip(Tooltip.of(Text.literal("Remove the current workplace assignment."))).build();
+        unassign.active = view.canManage() && !NO_WORKPLACE.equals(selectedResident.assignedBuildingId());
+        addDrawableChild(unassign);
     }
 
     private void addRuleButtons(int left, int top) {
@@ -699,18 +780,34 @@ public class TownBlueprintScreen extends Screen {
     }
 
     private void drawResidents(DrawContext context, int left, int top) {
-        List<TownBlueprintView.ResidentEntry> entries = visibleResidents;
-        if (selectedResident == null && !entries.isEmpty()) selectedResident = entries.get(0);
+        int count = residentsInTab().size();
+        if (count > RESIDENTS_PER_PAGE)
+            context.drawCenteredTextWithShadow(textRenderer, Text.literal((residentOffset + 1) + "-"
+                    + Math.min(count, residentOffset + RESIDENTS_PER_PAGE) + "/" + count), left + 99, top + 202, 0xCCCCCC);
         int x = left + 192;
-        int y = top + 74;
         if (selectedResident == null) {
-            context.drawTextWithShadow(textRenderer, Text.literal(showSpecialists ? "No specialists recruited" : "No residents recruited"), x, y, 0xAAAAAA);
+            context.drawTextWithShadow(textRenderer, Text.literal(showSpecialists ? "No specialists recruited" : "No residents recruited"), x, top + 74, 0xAAAAAA);
             return;
         }
-        context.drawTextWithShadow(textRenderer, Text.literal(selectedResident.name()), x, y, 0xFFE080);
-        context.drawTextWithShadow(textRenderer, Text.literal(selectedResident.specialist() ? "Specialist: " + titleCase(selectedResident.specialistType()) : "Resident"), x, y + 14, 0xFFFFFF);
-        context.drawTextWithShadow(textRenderer, Text.literal("Workplace: " + selectedResident.assignedBuildingName()), x, y + 28, 0xB8D8FF);
-        context.drawTextWithShadow(textRenderer, Text.literal("Status: " + (selectedResident.assignedBuildingName().equals("Unassigned") ? "Idle" : "Working")), x, y + 42, 0xCCCCCC);
+        residentLine(context, selectedResident.name(), x, top + 68, 0xFFE080);
+        if (choosingWorkplace) {
+            int places = workplaces().size();
+            if (places == 0) residentLine(context, "No workplaces registered", x, top + 90, 0xAAAAAA);
+            if (places > WORKPLACES_PER_PAGE)
+                context.drawCenteredTextWithShadow(textRenderer, Text.literal((workplaceOffset + 1) + "-"
+                        + Math.min(places, workplaceOffset + WORKPLACES_PER_PAGE) + "/" + places), left + 267, top + 182, 0xCCCCCC);
+            return;
+        }
+        residentLine(context, "Occupation: " + selectedResident.occupation(), x, top + 84, 0xFFFFFF);
+        residentLine(context, "Status: " + selectedResident.status(), x, top + 100, 0xCCCCCC);
+        residentLine(context, "Workplace: " + selectedResident.assignedBuildingName(), x, top + 116, 0xB8D8FF);
+        residentLine(context, "Home: " + selectedResident.homeBuildingName(), x, top + 132, 0xCCCCCC);
+        String happiness = selectedResident.happiness() < 0 ? "Unavailable" : selectedResident.happiness() + "/100";
+        residentLine(context, "Happiness: " + happiness, x, top + 148, 0xFFFFFF);
+    }
+
+    private void residentLine(DrawContext context, String label, int x, int y, int color) {
+        context.drawTextWithShadow(textRenderer, Text.literal(textRenderer.trimToWidth(label, 150)), x, y, color);
     }
 
     private void drawBuildings(DrawContext context, int left, int top) {

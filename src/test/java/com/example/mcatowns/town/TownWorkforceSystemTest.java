@@ -11,6 +11,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 class TownWorkforceSystemTest {
     @Test
+    void workplaceCompatibilityMatchesServerSpecialistRules() {
+        assertEquals(true, TownWorkforceSystem.matchesWorkplace("", "farm"));
+        assertEquals(true, TownWorkforceSystem.matchesWorkplace("Architect", "civic_office"));
+        assertEquals(false, TownWorkforceSystem.matchesWorkplace("architect", "farm"));
+        assertEquals(false, TownWorkforceSystem.matchesWorkplace("unknown", "farm"));
+    }
+
+    @Test
     void aFailedMoveToAFullWorkplaceKeepsTheExistingAssignment() {
         TownSavedData data = TownSavedData.create();
         data.setProgressionCapacities(2, 0);
@@ -99,7 +107,8 @@ class TownWorkforceSystemTest {
         data.replaceBuilding(first.withOutput(75));
         assertEquals(List.of(first.id(), second.id()), data.getRegisteredBuildings().stream()
                 .map(RegisteredTownBuilding::id).toList());
-        TownWorkforceSystem.autoAssign(data);
+        assertEquals(1, TownWorkforceSystem.autoAssign(data));
+        assertEquals(0, TownWorkforceSystem.autoAssign(data));
         assertEquals(first.id(), TownWorkforceSystem.assignedBuilding(data, resident).id());
         assertEquals(List.of(first.id(), second.id()), data.getRegisteredBuildings().stream()
                 .map(RegisteredTownBuilding::id).toList());

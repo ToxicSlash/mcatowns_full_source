@@ -185,7 +185,7 @@ public final class BlueprintTownCreationHandler {
                             TownResidentDetails.happiness(entity),
                             guard ? "Guard" : TownResidentDetails.occupation(entity, specialistType),
                             specialistType,
-                            "Not assigned",
+                            TownResidentDetails.homeName(data, id),
                             assigned == null ? new java.util.UUID(0L, 0L) : assigned.id(),
                             workplace,
                             TownResidentDetails.status(entity, assigned),

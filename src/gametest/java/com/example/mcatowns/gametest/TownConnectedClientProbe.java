@@ -231,6 +231,31 @@ public final class TownConnectedClientProbe implements ClientModInitializer {
                             || offset.getInt(screen) != 0 || !last.equals(selection.get(screen)))
                         throw new IllegalStateException("Mouse wheel did not page independently of selection");
                     System.out.println("TOWN_BUSY_HAMLET_BUILDING_PAGINATION_OK");
+                    if (!click(screen, "Residents", false)) throw new IllegalStateException("Resident list unavailable");
+                    var residentOffset = TownBlueprintScreen.class.getDeclaredField("residentOffset"); residentOffset.setAccessible(true);
+                    var selectedResident = TownBlueprintScreen.class.getDeclaredField("selectedResident"); selectedResident.setAccessible(true);
+                    var ordinary = view.residents().stream().filter(entry -> !entry.specialist()).toList();
+                    if (ordinary.stream().anyMatch(entry -> !entry.homeBuildingName().equals("Not tracked") || entry.status().equals("Working")))
+                        throw new IllegalStateException("Resident snapshot falsely claims a tracked home or current activity");
+                    if (ordinary.size() <= 7 || !click(screen, "Next >", false) || residentOffset.getInt(screen) != 7)
+                        throw new IllegalStateException("Later residents not accessible");
+                    int residentSlot = ordinary.size() - 1 - residentOffset.getInt(screen);
+                    if (!((net.minecraft.client.gui.Element)screen).mouseClicked(left + 90, top + 76 + residentSlot * 18, 0)
+                            || !ordinary.get(ordinary.size()-1).equals(selectedResident.get(screen)))
+                        throw new IllegalStateException("Final ordinary resident not selectable");
+                    if (!click(screen, "Workplaces", false)) throw new IllegalStateException("Workplaces unavailable");
+                    var jobOffset = TownBlueprintScreen.class.getDeclaredField("workplaceOffset"); jobOffset.setAccessible(true);
+                    if (!click(screen, "Jobs >", false) || jobOffset.getInt(screen) != 5)
+                        throw new IllegalStateException("Later workplaces not accessible");
+                    // Restore after a server-fed snapshot without sending a mutating assignment.
+                    var refreshed = new TownBlueprintScreen(view, "residents");
+                    refreshed.restoreResidentNavigation(screen);
+                    if (residentOffset.getInt(refreshed) != 7 || jobOffset.getInt(refreshed) != 5
+                            || !selectedResident.get(screen).equals(selectedResident.get(refreshed)))
+                        throw new IllegalStateException("Resident selection lost during refresh");
+                    if (!click(screen, "Details", false) || !click(screen, "< Prev", false) || residentOffset.getInt(screen) != 0)
+                        throw new IllegalStateException("Resident detail/back navigation failed");
+                    System.out.println("TOWN_BUSY_HAMLET_RESIDENT_PAGINATION_OK");
                     Files.writeString(shared.resolve("ack-busy_hamlet"),"verified");
                     System.out.println("TOWN_BUSY_HAMLET_CLIENT_OK buildings="+buildings.size()
                             +" residents="+residents.size()+" response_ticks="+(ticks-20));

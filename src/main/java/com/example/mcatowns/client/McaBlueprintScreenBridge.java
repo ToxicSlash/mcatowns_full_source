@@ -22,7 +22,10 @@ public final class McaBlueprintScreenBridge {
 
     public static void open(TownBlueprintView townView) {
         view = townView;
-        MinecraftClient.getInstance().setScreen(new TownBlueprintScreen(townView, nextPage, nextCategory));
+        MinecraftClient client = MinecraftClient.getInstance();
+        TownBlueprintScreen screen = new TownBlueprintScreen(townView, nextPage, nextCategory);
+        if (client.currentScreen instanceof TownBlueprintScreen previous) screen.restoreResidentNavigation(previous);
+        client.setScreen(screen);
         nextPage = "";
         nextCategory = null;
     }

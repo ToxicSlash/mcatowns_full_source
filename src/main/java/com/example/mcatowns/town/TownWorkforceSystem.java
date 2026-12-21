@@ -5,7 +5,6 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -63,10 +62,11 @@ public final class TownWorkforceSystem {
         return changed;
     }
 
-    public static void autoAssign(TownSavedData data) {
+    public static int autoAssign(TownSavedData data) {
         refresh(data);
         Set<UUID> used = new LinkedHashSet<>();
         data.getRegisteredBuildings().forEach(building -> used.addAll(building.workers()));
+        int before = used.size();
         List<UUID> available = data.getResidents().stream()
                 .filter(id -> !used.contains(id))
                 .sorted(Comparator.comparing(UUID::toString))
@@ -85,6 +85,7 @@ public final class TownWorkforceSystem {
             data.replaceBuilding(withStaffing(building, workers));
         }
         refresh(data);
+        return used.size() - before;
     }
 
     public static RegisteredTownBuilding assignedBuilding(TownSavedData data, UUID residentId) {
@@ -125,13 +126,13 @@ public final class TownWorkforceSystem {
     }
 
     private static boolean eligibleFor(TownSavedData data, UUID residentId, String buildingType) {
-        String specialistId = data.getSpecialists().get(residentId);
+        return matchesWorkplace(data.getSpecialists().get(residentId), buildingType);
+    }
+
+    public static boolean matchesWorkplace(String specialistId, String buildingType) {
         if (specialistId == null || specialistId.isBlank()) return true;
-        try {
-            return SpecialistType.valueOf(specialistId.toUpperCase(Locale.ROOT)).workplace().equals(buildingType);
-        } catch (IllegalArgumentException ignored) {
-            return false;
-        }
+        SpecialistType specialist = SpecialistType.fromId(specialistId);
+        return specialist != null && specialist.workplace().equals(buildingType);
     }
 
     public enum AssignmentResult {

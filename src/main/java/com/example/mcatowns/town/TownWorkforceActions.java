@@ -39,9 +39,10 @@ public final class TownWorkforceActions {
         TownContext town = TownBuildingService.editableTown(player);
         if (town == null) return;
         TownSavedData data = TownSavedData.get(player.getServerWorld(), town.townId());
-        TownWorkforceSystem.autoAssign(data);
+        int assigned = TownWorkforceSystem.autoAssign(data);
         refreshAllOutputs(player, data);
-        player.sendMessage(Text.literal("Available residents assigned to open workplaces."), true);
+        player.sendMessage(Text.literal(assigned == 0 ? "No eligible unassigned residents and free workplaces matched."
+                : "Assigned " + assigned + (assigned == 1 ? " resident." : " residents.")), true);
         com.example.mcatowns.integration.FarmWeedMaintenanceService.refreshTown(player.getServerWorld(), town, data);
         BlueprintTownCreationHandler.openRequestedBlueprint(player);
     }
