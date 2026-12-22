@@ -117,7 +117,7 @@ public abstract class TownBlueprintScreenMixin extends Screen {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    @Inject(method = "render", at = @At("TAIL"), remap = false)
+    @Inject(method = "render", at = @At("TAIL"), remap = true)
     private void mcatowns$highlightHoveredMapBuilding(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (!"map".equals(page)) return;
         int mapX = mcatowns$panelLeft() + 24;
